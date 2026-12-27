@@ -3,7 +3,7 @@ from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_platform
 
-from .core.const import CONF_HUB_MATTER_SOUNDS, DATA_CONFIG, DOMAIN
+from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, YandexEntity, extract_instance
 from .core.hub import HUB_SOUNDS, HubSoundError
 from .core.yandex_quasar import YandexQuasar
@@ -23,10 +23,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         platform = entity_platform.async_get_current_platform()
         platform.async_register_entity_service(
             "play_hub_sound",
-            {
-                vol.Required("sound"): vol.In(HUB_SOUNDS),
-                vol.Optional("transport", default="cloud"): vol.In(("cloud", "matter")),
-            },
+            {vol.Required("sound"): vol.In(HUB_SOUNDS)},
             "async_play_hub_sound",
             entity_device_classes=[ButtonDeviceClass.IDENTIFY],
         )
@@ -96,35 +93,8 @@ class HubSoundButton(HubEntity, ButtonEntity):
     async def async_press(self):
         await self.async_play_hub_sound("notification-1")
 
-    async def async_play_hub_sound(self, sound, transport="cloud"):
-        if transport == "matter":
-            await self._press_matter_helper(sound)
-            return
-        if transport != "cloud":
-            raise HomeAssistantError("Неизвестный способ подачи сигнала.")
+    async def async_play_hub_sound(self, sound):
         try:
             await self.hub.play_sound(sound)
         except HubSoundError as exc:
             raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc
-
-    async def _press_matter_helper(self, sound):
-        # Resolve only an administrator-configured helper for this HA device.
-        # Pressing the helper confirms dispatch, not playback by the hub.
-        config = self.hass.data[DOMAIN][DATA_CONFIG]
-        routes = config.get(CONF_HUB_MATTER_SOUNDS, {})
-        device_id = self.registry_entry.device_id if self.registry_entry else None
-        helper = routes.get(device_id, {}).get(sound)
-        if not helper:
-            raise HomeAssistantError(
-                f"{self.hub.device['name']}. Для звука {sound} нет сценария Matter."
-            )
-        state = self.hass.states.get(helper)
-        if state is None or state.state == "unavailable":
-            raise HomeAssistantError(f"Недоступна кнопка Matter {helper}.")
-        await self.hass.services.async_call(
-            "input_button",
-            "press",
-            {"entity_id": helper},
-            blocking=True,
-            context=self._context,
-        )

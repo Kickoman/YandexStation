@@ -29,14 +29,8 @@ from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
 
 from .core import stream, utils
-from .core.const import (
-    CONF_HUB_MATTER_SOUNDS,
-    CONF_MEDIA_PLAYERS,
-    DATA_CONFIG,
-    DATA_SPEAKERS,
-    DOMAIN,
-)
-from .core.hub import HUB_SOUNDS, HubDiscovery
+from .core.const import CONF_MEDIA_PLAYERS, DATA_CONFIG, DATA_SPEAKERS, DOMAIN
+from .core.hub import HubDiscovery
 from .core.yandex_glagol import YandexIOListener
 from .core.yandex_quasar import YandexQuasar
 from .core.yandex_session import YandexSession
@@ -93,11 +87,6 @@ CONFIG_SCHEMA = vol.Schema(
                 vol.Optional(CONF_TOKEN): cv.string,
                 vol.Optional(CONF_TTS_NAME): cv.string,
                 vol.Optional(CONF_INCLUDE): cv.ensure_list,
-                vol.Optional(CONF_HUB_MATTER_SOUNDS): {
-                    cv.string: {
-                        vol.In(HUB_SOUNDS): vol.All(cv.entity_id, vol.Match(r"^input_button[.]"))
-                    },
-                },
                 vol.Optional(CONF_DEVICES): {
                     cv.string: vol.Schema(
                         {
