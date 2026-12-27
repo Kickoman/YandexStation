@@ -6,7 +6,7 @@ from datetime import datetime
 from aiohttp import WSMsgType
 
 from .events import YandexEventTracker, parse_event_timestamp
-from .quasar_info import has_quasar
+from .quasar_info import has_quasar, is_hub
 from .yandex_session import YandexSession
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,6 +211,7 @@ class YandexQuasar(Dispatcher):
         self.online_updated = asyncio.Event()
         self.online_updated.set()
         self.events = YandexEventTracker()
+        self.hubs = {}
 
     async def init(self):
         """Основная функция. Возвращает список колонок."""
@@ -560,9 +561,9 @@ class YandexQuasar(Dispatcher):
             assert resp["status"] == "ok", resp
 
             for house in resp["households"]:
-                if "sharing_info" in house:
-                    continue
                 for device in house["all"]:
+                    if "sharing_info" in house and not is_hub(device):
+                        continue
                     self.dispatch_update(device["id"], device)
         except Exception as e:
             _LOGGER.debug(f"Devices forceupdate problem: {repr(e)}")

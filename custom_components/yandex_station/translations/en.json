@@ -43,6 +43,20 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "saturn_cloud": {"name": "Связь с Яндексом"},
+      "saturn_local": {"name": "Локальное подключение Glagol"}
+    },
+    "sensor": {
+      "saturn_channel": {"name": "Канал Zigbee"},
+      "saturn_level": {
+        "name": "Помехи Zigbee",
+        "state": {"low": "Низкие", "medium": "Средние", "high": "Высокие"}
+      },
+      "saturn_quality_percentage": {"name": "Качество канала Zigbee"},
+      "saturn_lqi": {"name": "Zigbee LQI"},
+      "saturn_cca_rssi": {"name": "Zigbee CCA RSSI"}
+    },
     "select": {
       "equalizer": {
         "state": {

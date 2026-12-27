@@ -30,11 +30,13 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .core import stream, utils
 from .core.const import CONF_MEDIA_PLAYERS, DATA_CONFIG, DATA_SPEAKERS, DOMAIN
+from .core.hub import HubDiscovery
 from .core.yandex_glagol import YandexIOListener
 from .core.yandex_quasar import YandexQuasar
 from .core.yandex_session import YandexSession
 from .core.yandex_station import YandexStationBase
 from .hass import hass_utils
+from .hass.hub import setup_hubs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -185,9 +187,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
     await _setup_devices(hass, quasar)
 
+    included = hass_utils.incluce_devices(hass, entry)
+    setup_hubs(hass, entry, included)
+
     event_devices = {
         device["id"]: conf.get("properties")
-        for _, device, conf in hass_utils.incluce_devices(hass, entry)
+        for _, device, conf in included
     }
 
     def on_event(event: dict):
@@ -203,7 +208,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     if config.get(CONF_CLOUD_UPDATES, True):
         quasar.start()
 
-    if hass_utils.incluce_devices(hass, entry):
+    if included:
         quasar.platforms = platforms = PLATFORMS
         entry.async_on_unload(
             async_track_time_interval(
@@ -235,7 +240,12 @@ async def _init_local_discovery(hass: HomeAssistant):
     """Init descovery local speakers with Zeroconf (mDNS)."""
     speakers: dict = hass.data[DOMAIN][DATA_SPEAKERS]
 
+    discovery = hass.data[DOMAIN]["hub_discovery"] = HubDiscovery()
+
     async def found_local_speaker(info: dict):
+        if info["platform"] == "saturn":
+            discovery.found(info)
+            return
         speaker = speakers.setdefault(info["device_id"], {})
         entity: YandexStationBase = speaker.get("entity")
 

@@ -21,7 +21,10 @@ from homeassistant.const import (
 )
 
 from .core.entity import YandexCustomEntity
+from .core.const import DOMAIN
+from .core.hub import METRICS
 from .hass import hass_utils
+from .hass.hub import HubEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -161,7 +164,11 @@ ENTITY_DESCRIPTIONS: dict[str, dict] = {
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    entities = []
+    entities = [
+        HubSensor(hub, key)
+        for hub in hass.data[DOMAIN][entry.unique_id].hubs.values()
+        for key in METRICS
+    ]
 
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         if "properties" in config:
@@ -199,3 +206,33 @@ class YandexCustomSensor(SensorEntity, YandexCustomEntity):
     def internal_update(self, capabilities: dict, properties: dict):
         if self.instance in properties:
             self._attr_native_value = properties[self.instance]
+
+
+class HubSensor(HubEntity, SensorEntity):
+    def __init__(self, hub, key):
+        super().__init__(hub, key)
+        self._attr_icon = {
+            "channel": "mdi:radio-tower",
+            "level": "mdi:signal-variant",
+            "quality_percentage": "mdi:signal",
+            "lqi": "mdi:access-point",
+            "cca_rssi": "mdi:signal-cellular-3",
+        }[key]
+        if key == "level":
+            self._attr_device_class = SENSOR.ENUM
+            self._attr_options = ["low", "medium", "high"]
+        elif key == "quality_percentage":
+            self._attr_native_unit_of_measurement = PERCENTAGE
+        elif key == "cca_rssi":
+            self._attr_native_unit_of_measurement = "dBm"
+            self._attr_device_class = SENSOR.SIGNAL_STRENGTH
+        if key in ("quality_percentage", "cca_rssi", "lqi"):
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def available(self):
+        return self.hub.values.get("cloud") is True
+
+    @property
+    def native_value(self):
+        return self.hub.values.get(self.key)

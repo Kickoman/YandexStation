@@ -4,7 +4,9 @@ from homeassistant.components.binary_sensor import (
 )
 
 from .core.entity import YandexCustomEntity
+from .core.const import DOMAIN
 from .hass import hass_utils
+from .hass.hub import HubEntity
 
 INCLUDE_CAPABILITIES = ("devices.capabilities.lock",)
 INCLUDE_PROPERTIES = ("devices.properties.float",)
@@ -16,7 +18,11 @@ ENTITY_DESCRIPTIONS = {
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    entities = []
+    entities = [
+        HubConnection(hub, key)
+        for hub in hass.data[DOMAIN][entry.unique_id].hubs.values()
+        for key in ("cloud", "local")
+    ]
 
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         for instance in device["capabilities"]:
@@ -54,3 +60,17 @@ class YandexBinarySensor(BinarySensorEntity, YandexCustomEntity):
         if self.instance in properties:
             value = properties[self.instance]
             self._attr_is_on = value is not None and value > 0
+
+
+class HubConnection(HubEntity, BinarySensorEntity):
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    @property
+    def is_on(self):
+        return self.hub.values.get(self.key)
+
+    @property
+    def extra_state_attributes(self):
+        if self.key == "local" and self.hub.version:
+            return {"last_software_version": self.hub.version}
+        return {}

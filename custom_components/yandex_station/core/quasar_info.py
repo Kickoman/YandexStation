@@ -68,3 +68,8 @@ def is_tv(device: dict) -> bool:
         }
 
     return False
+
+
+def is_hub(device: dict) -> bool:
+    info = device.get("quasar_info") or {}
+    return info.get("platform") == "saturn" and bool(info.get("device_id"))
