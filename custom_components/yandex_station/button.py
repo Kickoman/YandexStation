@@ -6,6 +6,7 @@ from homeassistant.helpers import entity_platform
 from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, YandexEntity, extract_instance
 from .core.hub import HUB_SOUNDS, HubSoundError
+from .core.hub_buzzer import LOCAL_SOUNDS
 from .core.yandex_quasar import YandexQuasar
 from .hass import hass_utils
 from .hass.hub import HubEntity
@@ -23,10 +24,16 @@ async def async_setup_entry(hass, entry, async_add_entities):
         platform = entity_platform.async_get_current_platform()
         platform.async_register_entity_service(
             "play_hub_sound",
-            {vol.Required("sound"): vol.In(HUB_SOUNDS)},
+            {vol.Required("sound"): vol.In((*LOCAL_SOUNDS, *HUB_SOUNDS))},
             "async_play_hub_sound",
             entity_device_classes=[ButtonDeviceClass.IDENTIFY],
         )
+
+        # Only the existing identify button handles device-targeted actions.
+        # This standalone shortcut must never duplicate a sound request.
+        entities += [
+            HubLocalButton(button.hub) for button in entities if not button.hub.shared
+        ]
 
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         # get on_off capability from intercom
@@ -95,6 +102,29 @@ class HubSoundButton(HubEntity, ButtonEntity):
 
     async def async_play_hub_sound(self, sound):
         try:
-            await self.hub.play_sound(sound)
+            if sound in LOCAL_SOUNDS:
+                await self.hub.play_local(sound)
+            else:
+                await self.hub.play_sound(sound)
+        except HubSoundError as exc:
+            raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc
+
+
+class HubLocalButton(HubEntity, ButtonEntity):
+    """Send only the fixed two-note LAN chime."""
+
+    _attr_icon = "mdi:bell-check-outline"
+    _attr_entity_category = None
+
+    def __init__(self, hub):
+        super().__init__(hub, "local_double")
+
+    @property
+    def available(self):
+        return self.hub.local_ready
+
+    async def async_press(self):
+        try:
+            await self.hub.play_local("local-double")
         except HubSoundError as exc:
             raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc

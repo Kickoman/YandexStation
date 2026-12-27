@@ -19,6 +19,8 @@ from custom_components.yandex_station.core.hub import (
 )
 from custom_components.yandex_station.core.yandex_quasar import YandexQuasar
 
+from custom_components.yandex_station.core.hub_buzzer import LOCAL_SOUNDS
+
 from .test_hub import device
 
 
@@ -53,7 +55,9 @@ def test_service_selector_matches_known_sounds():
     field = service["fields"]["sound"]
     assert field["required"]
     choices = field["selector"]["select"]["options"]
-    assert {item["value"]: item["label"] for item in choices} == HUB_SOUNDS
+    actual = {item["value"]: item["label"] for item in choices}
+    assert actual.keys() == HUB_SOUNDS.keys() | LOCAL_SOUNDS.keys()
+    assert HUB_SOUNDS.items() <= actual.items()
 
 
 @pytest.mark.parametrize("sound", HUB_SOUNDS)

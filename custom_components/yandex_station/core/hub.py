@@ -1,4 +1,4 @@
-"""Saturn cloud sound actions and independent cloud and LAN diagnostics."""
+"""Saturn sound actions and independent cloud and LAN diagnostics."""
 
 import asyncio
 import hashlib
@@ -11,6 +11,7 @@ import uuid
 
 import aiohttp
 
+from .hub_buzzer import LOCAL_SOUNDS, buzzer_command
 from .yandex_glagol import YandexGlagol
 from .yandex_quasar import Dispatcher
 
@@ -56,7 +57,7 @@ class HubDiscovery(Dispatcher):
 
 
 class HubGlagol:
-    """One bounded, correlated softwareVersion request per health check."""
+    """Pin the device certificate and correlate each reply on its own socket."""
 
     def __init__(self, session, device):
         self.session = session
@@ -93,6 +94,20 @@ class HubGlagol:
         if not self.token:
             self.token = await YandexGlagol(self.session, self.device).get_device_token()
 
+        data = await self._request(host, port, {"command": "softwareVersion"})
+        version = data.get("softwareVersion")
+        if isinstance(version, str) and version:
+            return version
+        self.token = None
+        raise ValueError("Missing softwareVersion")
+
+    async def play(self, host, port, sound):
+        # Sounds may only use credentials cached by the health check.
+        if not self.token or self.fingerprint is None:
+            raise HubSoundError("Нет авторизованного подключения Glagol.")
+        await self._request(host, port, buzzer_command(sound))
+
+    async def _request(self, host, port, payload):
         request_id = str(uuid.uuid4())
         # Pin the certificate from the account before sending the token to an
         # address learned via mDNS. The hub uses a self-signed certificate.
@@ -112,7 +127,7 @@ class HubGlagol:
                 {
                     "conversationToken": self.token,
                     "id": request_id,
-                    "payload": {"command": "softwareVersion"},
+                    "payload": payload,
                     "sentTime": int(time.time() * 1000),
                 }
             )
@@ -122,16 +137,11 @@ class HubGlagol:
                 data = message.json()
                 if data.get("requestId") != request_id:
                     continue
-                version = data.get("softwareVersion")
-                if (
-                    data.get("status") == "SUCCESS"
-                    and isinstance(version, str)
-                    and version
-                ):
-                    return version
+                if data.get("status") == "SUCCESS":
+                    return data
                 break
             self.token = None
-            raise ValueError("No matching softwareVersion response")
+            raise ValueError("No matching Glagol acknowledgement")
         finally:
             await ws.close()
 
@@ -159,6 +169,35 @@ class SaturnHub(Dispatcher):
         self.task = None
         self.unsub = [quasar.subscribe_update(device["id"], self.cloud_update)]
         self.cloud_update(device)
+
+    @property
+    def local_ready(self):
+        return bool(
+            self.has_buzzer and not self.shared and self.endpoint
+            and self.values.get("local") and self.local.token
+            and self.local.fingerprint is not None
+        )
+
+    async def play_local(self, sound: str):
+        """One LAN request only. An acknowledgement cannot confirm audible output."""
+        if sound not in LOCAL_SOUNDS or not self.local_ready:
+            raise HubSoundError("Локальная связь с хабом недоступна.")
+        if self.sending:
+            raise HubSoundError("Хаб уже обрабатывает запрос звука.")
+        self.sending = True
+        endpoint = self.endpoint
+        try:
+            await asyncio.wait_for(self.local.play(*endpoint, sound), 8)
+        except Exception as exc:
+            _LOGGER.debug("Saturn LAN sound failed (%s)", type(exc).__name__)
+            if endpoint == self.endpoint and not self.local.token:
+                self.values["local"] = False
+                self.dispatch_update("state", self.values)
+            raise HubSoundError(
+                "Хаб не подтвердил команду. Повтор и отправка через облако исключены."
+            ) from None
+        finally:
+            self.sending = False
 
     async def play_sound(self, sound: str):
         """Submit a single action. A lost acknowledgement must not trigger a replay."""

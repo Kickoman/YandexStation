@@ -44,6 +44,7 @@
   },
   "entity": {
     "button": {
+      "saturn_local_double": {"name": "Двойной сигнал локально"},
       "saturn_notification": {"name": "Подать короткий сигнал"}
     },
     "binary_sensor": {
