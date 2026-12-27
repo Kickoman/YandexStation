@@ -36,7 +36,7 @@ from .core.yandex_quasar import YandexQuasar
 from .core.yandex_session import YandexSession
 from .core.yandex_station import YandexStationBase
 from .hass import hass_utils
-from .hass.hub import setup_hubs
+from .hass.hub import HubPreferences, setup_hubs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -189,6 +189,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
 
     included = hass_utils.incluce_devices(hass, entry)
     setup_hubs(hass, entry, included)
+    if quasar.hubs:
+        quasar.hub_preferences = HubPreferences(hass, entry)
+        await quasar.hub_preferences.load(quasar.hubs.values())
 
     event_devices = {
         device["id"]: conf.get("properties")
@@ -378,6 +381,10 @@ async def _setup_devices(hass: HomeAssistant, quasar: YandexQuasar):
         did = device["quasar_info"]["device_id"]
         if upd := confdevices.get(did) or confdevices.get(did.lower()):
             device.update(upd)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry):
+    await HubPreferences(hass, entry).store.async_remove()
 
 
 async def async_remove_config_entry_device(

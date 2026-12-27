@@ -1,14 +1,16 @@
 """Home Assistant registry and lifecycle for Yandex hubs."""
 
+import asyncio
 from datetime import timedelta
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.entity import DeviceInfo, Entity
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 
 from ..core.const import DOMAIN
-from ..core.hub import SaturnHub
+from ..core.hub import PRESETS, TRANSPORTS, SaturnHub
 from ..core.quasar_info import QUASAR_INFO, is_hub
 
 
@@ -34,6 +36,36 @@ def setup_hubs(hass, entry, included):
         entry.async_on_unload(
             async_track_time_interval(hass, _timer(hub), timedelta(minutes=2))
         )
+
+
+class HubPreferences:
+    """One local file per config entry. HA entity names may change freely."""
+
+    def __init__(self, hass, entry):
+        self.store = Store(hass, 1, f"{DOMAIN}.hubs.{entry.entry_id}")
+        self.saved = {}
+        self.lock = asyncio.Lock()
+
+    async def load(self, hubs):
+        self.saved = await self.store.async_load() or {}
+        for hub in hubs:
+            options = self.saved.get(hub.did, {})
+            if options.get("transport") in TRANSPORTS:
+                hub.transport = options["transport"]
+            if options.get("preset") in PRESETS:
+                hub.preset = options["preset"]
+
+    async def update(self, hub, key, option):
+        # Commit before announcing a changed policy to callers.
+        async with self.lock:
+            options = {"transport": hub.transport, "preset": hub.preset}
+            options[key] = option
+            updated = {**self.saved, hub.did: options}
+            await self.store.async_save(updated)
+            self.saved = updated
+            hub.transport = options["transport"]
+            hub.preset = options["preset"]
+            hub.dispatch_update("state", hub.values)
 
 
 class HubEntity(Entity):

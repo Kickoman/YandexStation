@@ -56,47 +56,58 @@ send_command:
 
 play_hub_sound:
   name: Воспроизвести звук на хабе
-  description: Локальные сигналы звучат один раз по Glagol без повтора через облако. Остальные звуки требуют доступа к Яндексу. Сирена может быть громкой. Остановка и регулировка громкости недоступны.
+  description: Без параметров использует настройки кнопки хаба. Облачные сирены могут быть громкими. После отправки повторов нет.
   target:
     entity:
       integration: yandex_station
       domain: button
       device_class: identify
   fields:
-    sound:
-      name: Звук
-      required: true
-      example: notification-1
+    transport:
+      name: Способ управления
+      description: Переопределяет настройку хаба только для этого вызова. В автоматическом режиме облачный аналог доступен для четырёх уведомлений и дверного звонка.
       selector:
         select:
           mode: dropdown
           options:
-            - {value: local-double, label: Локально — двойной сигнал}
-            - {value: local-beep, label: Локально — короткий сигнал}
-            - {value: local-triple, label: Локально — тройной сигнал}
-            - {value: local-low, label: Локально — низкий тон}
-            - {value: local-success, label: Локально — успех}
-            - {value: local-error, label: Локально — ошибка}
-            - {value: local-attention, label: Локально — внимание}
-            - {value: local-door-open, label: Локально — дверь открыта}
-            - {value: local-door-close, label: Локально — дверь закрыта}
-            - {value: local-doorbell, label: Локально — дверной звонок}
-            - {value: local-arm, label: Локально — постановка на охрану}
-            - {value: local-disarm, label: Локально — снятие с охраны}
-            - {value: local-countdown, label: Локально — обратный отсчёт}
-            - {value: local-warning, label: Локально — прерывистое предупреждение}
-            - {value: local-rapid, label: Локально — частые импульсы}
-            - {value: local-alert, label: "Локально — двухтональная тревога (1,5 с)"}
-            - {value: local-rising, label: Локально — нарастающая высота}
-            - {value: local-pulse, label: Локально — пульсирующая тревога}
-            - {value: local-steady, label: Локально — непрерывный тон (2 с)}
-            - {value: notification-1, label: Уведомление 1}
-            - {value: notification-2, label: Уведомление 2}
-            - {value: notification-3, label: Уведомление 3}
-            - {value: notification-5, label: Уведомление 5}
-            - {value: ring-2, label: Звонок 2}
-            - {value: ring-5, label: Звонок 5}
-            - {value: alarm-1, label: Сирена 1}
-            - {value: alarm-2, label: Сирена 2}
-            - {value: alarm-3, label: Сирена 3}
-            - {value: alarm-5, label: Сирена 5}
+            - {value: auto, label: Автоматически}
+            - {value: local, label: Только локально}
+            - {value: cloud, label: Только через Яндекс}
+    sound:
+      name: Звук
+      description: Без выбора прозвучит сигнал кнопки. Прежние идентификаторы local-* по-прежнему принимаются для локальной отправки.
+      example: doorbell
+      selector:
+        select:
+          mode: dropdown
+          custom_value: true
+          options:
+            - {value: double, label: "Двойной сигнал"}
+            - {value: beep, label: "Короткий сигнал"}
+            - {value: triple, label: "Тройной сигнал"}
+            - {value: low, label: "Низкий тон"}
+            - {value: success, label: "Успех · локально"}
+            - {value: error, label: "Ошибка · локально"}
+            - {value: attention, label: "Внимание · локально"}
+            - {value: door_open, label: "Дверь открыта · локально"}
+            - {value: door_close, label: "Дверь закрыта · локально"}
+            - {value: doorbell, label: "Дверной звонок"}
+            - {value: arm, label: "Постановка на охрану · локально"}
+            - {value: disarm, label: "Снятие с охраны · локально"}
+            - {value: countdown, label: "Обратный отсчёт · локально"}
+            - {value: warning, label: "Прерывистое предупреждение · локально"}
+            - {value: rapid, label: "Частые импульсы · локально"}
+            - {value: alert, label: "Двухтональная тревога (1,5 с) · локально"}
+            - {value: rising, label: "Нарастающая высота · локально"}
+            - {value: pulse, label: "Пульсирующая тревога · локально"}
+            - {value: steady, label: "Непрерывный тон (2 с) · локально"}
+            - {value: notification-1, label: "Яндекс · Уведомление 1"}
+            - {value: notification-2, label: "Яндекс · Уведомление 2"}
+            - {value: notification-3, label: "Яндекс · Уведомление 3"}
+            - {value: notification-5, label: "Яндекс · Уведомление 5"}
+            - {value: ring-2, label: "Яндекс · Звонок 2"}
+            - {value: ring-5, label: "Яндекс · Звонок 5"}
+            - {value: alarm-1, label: "Яндекс · Сирена 1"}
+            - {value: alarm-2, label: "Яндекс · Сирена 2"}
+            - {value: alarm-3, label: "Яндекс · Сирена 3"}
+            - {value: alarm-5, label: "Яндекс · Сирена 5"}

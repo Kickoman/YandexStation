@@ -1,11 +1,11 @@
 import voluptuous as vol
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_platform
+from homeassistant.helpers import entity_platform, entity_registry
 
 from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, YandexEntity, extract_instance
-from .core.hub import HUB_SOUNDS, HubSoundError
+from .core.hub import HUB_SOUNDS, PRESETS, TRANSPORTS, HubSoundError
 from .core.hub_buzzer import LOCAL_SOUNDS
 from .core.yandex_quasar import YandexQuasar
 from .hass import hass_utils
@@ -24,16 +24,21 @@ async def async_setup_entry(hass, entry, async_add_entities):
         platform = entity_platform.async_get_current_platform()
         platform.async_register_entity_service(
             "play_hub_sound",
-            {vol.Required("sound"): vol.In((*LOCAL_SOUNDS, *HUB_SOUNDS))},
+            {
+                vol.Optional("sound"): vol.In((*PRESETS, *LOCAL_SOUNDS, *HUB_SOUNDS)),
+                vol.Optional("transport"): vol.In(TRANSPORTS),
+            },
             "async_play_hub_sound",
             entity_device_classes=[ButtonDeviceClass.IDENTIFY],
         )
 
-        # Only the existing identify button handles device-targeted actions.
-        # This standalone shortcut must never duplicate a sound request.
-        entities += [
-            HubLocalButton(button.hub) for button in entities if not button.hub.shared
-        ]
+        # Retire only the former shortcut belonging to this config entry.
+        registry = entity_registry.async_get(hass)
+        for button in entities:
+            uid = f"{button.hub.did}_saturn_local_double"
+            old = registry.async_get_entity_id("button", DOMAIN, uid)
+            if old and registry.async_get(old).config_entry_id == entry.entry_id:
+                registry.async_remove(old)
 
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         # get on_off capability from intercom
@@ -88,7 +93,7 @@ class YandexCameraButton(ButtonEntity, YandexEntity):
 
 
 class HubSoundButton(HubEntity, ButtonEntity):
-    """A fixed notification for locating the hub, plus an explicit sound action."""
+    """One configurable signal button and a per-call override."""
 
     _attr_device_class = ButtonDeviceClass.IDENTIFY
     _attr_icon = "mdi:bell-ring-outline"
@@ -98,33 +103,10 @@ class HubSoundButton(HubEntity, ButtonEntity):
         super().__init__(hub, "notification")
 
     async def async_press(self):
-        await self.async_play_hub_sound("notification-1")
+        await self.async_play_hub_sound()
 
-    async def async_play_hub_sound(self, sound):
+    async def async_play_hub_sound(self, sound=None, transport=None):
         try:
-            if sound in LOCAL_SOUNDS:
-                await self.hub.play_local(sound)
-            else:
-                await self.hub.play_sound(sound)
-        except HubSoundError as exc:
-            raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc
-
-
-class HubLocalButton(HubEntity, ButtonEntity):
-    """Send only the fixed two-note LAN chime."""
-
-    _attr_icon = "mdi:bell-check-outline"
-    _attr_entity_category = None
-
-    def __init__(self, hub):
-        super().__init__(hub, "local_double")
-
-    @property
-    def available(self):
-        return self.hub.local_ready
-
-    async def async_press(self):
-        try:
-            await self.hub.play_local("local-double")
+            await self.hub.signal(sound, transport)
         except HubSoundError as exc:
             raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc

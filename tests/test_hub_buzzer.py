@@ -10,7 +10,7 @@ from aiohttp import WSMsgType
 from homeassistant.exceptions import HomeAssistantError
 import pytest
 
-from custom_components.yandex_station.button import HubLocalButton, HubSoundButton
+from custom_components.yandex_station.button import HubSoundButton
 from custom_components.yandex_station.core.hub_buzzer import (
     LOCAL_SOUNDS, MAX_MESSAGE_BYTES, Note, buzzer_command, encode_midi, sequence_command,
 )
@@ -71,11 +71,11 @@ def test_send_once_without_cloud(sound):
     asyncio.run(run())
 
 
-def test_local_button_uses_double():
+def test_button_uses_selected_double():
     hub = connected()
     hub.local.play = AsyncMock()
-    button = HubLocalButton(hub)
-    assert button.available
+    hub.preset = "double"
+    button = HubSoundButton(hub)
     asyncio.run(button.async_press())
     hub.local.play.assert_awaited_once_with(*hub.endpoint, "local-double")
     hub.session.request.assert_not_awaited()
@@ -97,8 +97,8 @@ def test_no_fallback_or_replay(reason):
         hub.values["local"] = False
     hub.sending = reason == "busy"
     hub.local.play = AsyncMock(side_effect=TimeoutError("secret"))
-    button = HubLocalButton(hub)
-    assert button.available == (reason in ("busy", "timeout"))
+    hub.transport = "local"
+    button = HubSoundButton(hub)
     with pytest.raises(HomeAssistantError) as err:
         asyncio.run(button.async_press())
     assert "secret" not in str(err.value)

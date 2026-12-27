@@ -1,13 +1,17 @@
 import logging
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import EntityCategory
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.util import slugify
 
 from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, extract_instance
+from .core.hub import TRANSPORTS
 from .core.yandex_quasar import YandexQuasar
 from .hass import hass_utils
+from .hass.hub import HubEntity
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,7 +66,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
         True,
     )
 
-    entities = []
+    entities = [
+        HubSetting(hub, quasar.hub_preferences, key)
+        for hub in quasar.hubs.values()
+        if hub.has_buzzer
+        for key in ("transport", "preset")
+    ]
 
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         if instances := config.get("capabilities"):
@@ -162,3 +171,32 @@ class YandexCustomSelect(SelectEntity, YandexCustomEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.device_action(self.instance, option)
+
+
+class HubSetting(HubEntity, SelectEntity):
+    """Select a persistent transport or the signal played by the button."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, hub, preferences, key):
+        super().__init__(hub, key)
+        self.preferences = preferences
+        self.key = key
+        self._attr_icon = "mdi:routes" if key == "transport" else "mdi:bell-outline"
+
+    @property
+    def options(self):
+        if self.key == "transport":
+            return list(TRANSPORTS)
+        return list(self.hub.preset_options)
+
+    @property
+    def current_option(self):
+        if self.key == "transport":
+            return self.hub.transport
+        return self.hub.button_sound
+
+    async def async_select_option(self, option):
+        if option not in self.options:
+            raise HomeAssistantError("Этот вариант недоступен для хаба.")
+        await self.preferences.update(self.hub, self.key, option)

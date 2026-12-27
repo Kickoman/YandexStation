@@ -170,6 +170,12 @@ async def async_setup_entry(hass, entry, async_add_entities):
         for key in METRICS
     ]
 
+    entities.extend(
+        HubSoundResult(hub)
+        for hub in hass.data[DOMAIN][entry.unique_id].hubs.values()
+        if hub.has_buzzer
+    )
+
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         if "properties" in config:
             instances = config["properties"]
@@ -236,3 +242,25 @@ class HubSensor(HubEntity, SensorEntity):
     @property
     def native_value(self):
         return self.hub.values.get(self.key)
+
+
+class HubSoundResult(HubEntity, SensorEntity):
+    """Result of the latest attempt since setup, without implying playback."""
+
+    _attr_device_class = SENSOR.ENUM
+    _attr_icon = "mdi:bell-check-outline"
+    _attr_options = [
+        "idle", "not_sent", "local_accepted", "local_unconfirmed",
+        "cloud_accepted", "cloud_unconfirmed",
+    ]
+
+    def __init__(self, hub):
+        super().__init__(hub, "sound_result")
+
+    @property
+    def native_value(self):
+        return self.hub.last_sound.get("result", "idle")
+
+    @property
+    def extra_state_attributes(self):
+        return {k: v for k, v in self.hub.last_sound.items() if k != "result"}

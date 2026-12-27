@@ -44,14 +44,24 @@
   },
   "entity": {
     "button": {
-      "saturn_local_double": {"name": "Двойной сигнал локально"},
-      "saturn_notification": {"name": "Подать короткий сигнал"}
+      "saturn_notification": {"name": "Подать сигнал"}
     },
     "binary_sensor": {
       "saturn_cloud": {"name": "Связь с Яндексом"},
       "saturn_local": {"name": "Локальное подключение Glagol"}
     },
     "sensor": {
+      "saturn_sound_result": {
+        "name": "Последняя команда звука",
+        "state": {
+          "idle": "Команд ещё не было",
+          "not_sent": "Не отправлена",
+          "local_accepted": "Принята локально",
+          "cloud_accepted": "Принята Яндексом",
+          "local_unconfirmed": "Нет подтверждения от хаба",
+          "cloud_unconfirmed": "Нет подтверждения от Яндекса"
+        }
+      },
       "saturn_channel": {"name": "Канал Zigbee"},
       "saturn_level": {
         "name": "Помехи Zigbee",
@@ -62,6 +72,38 @@
       "saturn_cca_rssi": {"name": "Zigbee CCA RSSI"}
     },
     "select": {
+      "saturn_transport": {
+        "name": "Способ управления",
+        "state": {
+          "auto": "Автоматически",
+          "local": "Только локально",
+          "cloud": "Только через Яндекс"
+        }
+      },
+      "saturn_preset": {
+        "name": "Звук уведомления",
+        "state": {
+          "double": "Двойной сигнал",
+          "beep": "Короткий сигнал",
+          "triple": "Тройной сигнал",
+          "low": "Низкий тон",
+          "success": "Успех · локально",
+          "error": "Ошибка · локально",
+          "attention": "Внимание · локально",
+          "door_open": "Дверь открыта · локально",
+          "door_close": "Дверь закрыта · локально",
+          "doorbell": "Дверной звонок",
+          "arm": "Постановка на охрану · локально",
+          "disarm": "Снятие с охраны · локально",
+          "countdown": "Обратный отсчёт · локально",
+          "warning": "Прерывистое предупреждение · локально",
+          "rapid": "Частые импульсы · локально",
+          "alert": "Двухтональная тревога (1,5 с) · локально",
+          "rising": "Нарастающая высота · локально",
+          "pulse": "Пульсирующая тревога · локально",
+          "steady": "Непрерывный тон (2 с) · локально"
+        }
+      },
       "equalizer": {
         "state": {
           "off": "Выключен",

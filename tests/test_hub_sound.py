@@ -14,6 +14,8 @@ from custom_components.yandex_station.core.hub import (
     BUZZER,
     HUB_SOUNDS,
     PLAY_SOUND,
+    PRESETS,
+    TRANSPORTS,
     HubSoundError,
     SaturnHub,
 )
@@ -53,12 +55,14 @@ def test_service_selector_matches_known_sounds():
     path = Path(__file__).parents[1] / "custom_components/yandex_station/services.yaml"
     service = yaml.safe_load(path.read_text())["play_hub_sound"]
     field = service["fields"]["sound"]
-    assert field["required"]
+    assert not field.get("required")
+    modes = service["fields"]["transport"]["selector"]["select"]["options"]
+    assert tuple(o["value"] for o in modes) == TRANSPORTS
     choices = field["selector"]["select"]["options"]
     actual = {item["value"]: item["label"] for item in choices}
     assert len(choices) == len(actual)
-    assert actual.keys() == HUB_SOUNDS.keys() | LOCAL_SOUNDS.keys()
-    assert HUB_SOUNDS.items() <= actual.items()
+    assert actual.keys() == HUB_SOUNDS.keys() | PRESETS.keys()
+    assert set(PRESETS.values()) == set(LOCAL_SOUNDS)
 
 
 @pytest.mark.parametrize("sound", HUB_SOUNDS)
@@ -114,7 +118,7 @@ def test_invalid_action_is_not_sent(mode):
     ],
 )
 def test_unconfirmed_action_never_retries(reply):
-    hub = make_hub()
+    hub = make_hub(shared=True)
     hub.session.request.side_effect = [reply]
     with pytest.raises(HomeAssistantError) as exc:
         asyncio.run(HubSoundButton(hub).async_press())
