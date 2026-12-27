@@ -82,6 +82,18 @@ def test_import_and_unload(monkeypatch, include):
     assert not quasar.dispatcher["iot-id"]
 
 
+@pytest.mark.parametrize("reported,expected", [
+    ("low", "low"), ("moderate", "medium"), ("medium", "medium"),
+    ("high", "high"), ("unrecognized", None), (None, None),
+])
+def test_interference_always_provides_a_valid_enum(reported, expected):
+    hub = SaturnHub(YandexQuasar(None), device())
+    sensor = HubSensor(hub, "level")
+    hub.values["level"] = reported
+    assert sensor.native_value == expected
+    assert sensor.native_value is None or sensor.native_value in sensor.options
+
+
 def test_partial_updates_offline_and_expiry():
     quasar = YandexQuasar(None)
     hub = SaturnHub(quasar, device())

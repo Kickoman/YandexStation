@@ -241,7 +241,15 @@ class HubSensor(HubEntity, SensorEntity):
 
     @property
     def native_value(self):
-        return self.hub.values.get(self.key)
+        value = self.hub.values.get(self.key)
+        if self.key == "level":
+            # Saturn also reports "moderate". Keep the existing HA state
+            # and don't let a new firmware value break all hub subscribers.
+            if value == "moderate":
+                return "medium"
+            if value not in self.options:
+                return None
+        return value
 
 
 class HubSoundResult(HubEntity, SensorEntity):
