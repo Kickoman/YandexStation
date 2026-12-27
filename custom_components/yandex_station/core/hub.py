@@ -45,7 +45,7 @@ class HubGlagol:
         self.token = None
         self.fingerprint = None
 
-    async def _certificate(self):
+    async def account_endpoint(self):
         response = await self.session.get("https://quasar.yandex.net/glagol/device_list")
         data = json.loads(await response.text())
         did = self.device["quasar_info"]["device_id"]
@@ -53,12 +53,24 @@ class HubGlagol:
             if item["id"] == did and item["platform"] == "saturn":
                 pem = item["glagol"]["security"]["server_certificate"]
                 der = ssl.PEM_cert_to_DER_cert(pem)
-                return aiohttp.Fingerprint(hashlib.sha256(der).digest())
+                self.fingerprint = aiohttp.Fingerprint(hashlib.sha256(der).digest())
+                network = item.get("networkInfo") or {}
+                port = network.get("external_port")
+                if not isinstance(port, int) or not 1 <= port <= 65535:
+                    return None
+                for host in network.get("ip_addresses") or ():
+                    try:
+                        ip = ipaddress.IPv4Address(host)
+                    except ValueError:
+                        continue
+                    if ip.is_private and not (ip.is_loopback or ip.is_unspecified):
+                        return str(ip), port
+                return None
         raise ValueError("Hub absent from account Glagol list")
 
     async def version(self, host, port):
         if self.fingerprint is None:
-            self.fingerprint = await self._certificate()
+            await self.account_endpoint()
         if not self.token:
             self.token = await YandexGlagol(self.session, self.device).get_device_token()
 
@@ -129,6 +141,20 @@ class SaturnHub(Dispatcher):
         self.unsub.append(discovery.subscribe_update(self.did, self.set_address))
         if self.did in discovery.addresses:
             self.set_address(discovery.addresses[self.did])
+        else:
+            self.task = self.create_task(self._resolve())
+
+    async def _resolve(self):
+        # Multicast may be filtered. Use only a private address reported for
+        # this exact account device and verify its certificate on connect.
+        try:
+            endpoint = await asyncio.wait_for(self.local.account_endpoint(), 12)
+        except Exception as exc:
+            _LOGGER.debug("Saturn address unavailable (%s)", type(exc).__name__)
+            return
+        if endpoint and not self.endpoint:
+            self.endpoint = endpoint
+            await self._probe(endpoint)
 
     def set_address(self, endpoint):
         if self.endpoint == endpoint:
@@ -180,8 +206,11 @@ class SaturnHub(Dispatcher):
             self.values.pop(key, None)
         if expired:
             self.dispatch_update("state", self.values)
-        if self.endpoint and (not self.task or self.task.done()):
-            self.task = self.create_task(self._probe(self.endpoint))
+        if self.task and self.task.done():
+            if self.endpoint:
+                self.task = self.create_task(self._probe(self.endpoint))
+            else:
+                self.task = self.create_task(self._resolve())
 
     async def _probe(self, endpoint):
         try:
@@ -193,4 +222,6 @@ class SaturnHub(Dispatcher):
             connected = False
         if endpoint == self.endpoint:
             self.values["local"] = connected
+            if not connected and self.local.fingerprint is None:
+                self.endpoint = None
             self.dispatch_update("state", self.values)

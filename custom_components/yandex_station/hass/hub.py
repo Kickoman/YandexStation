@@ -53,7 +53,6 @@ class HubEntity(Entity):
             name=hub.device["name"],
             manufacturer=manufacturer,
             model=model,
-            suggested_area=hub.device.get("room_name"),
             sw_version=hub.version or device_info.get("sw_version"),
         )
 

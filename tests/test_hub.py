@@ -191,3 +191,21 @@ def test_hub_diagnostics_exclude_raw_pairing_data():
         value not in str(report)
         for value in ("sensitive", "secret", "hub-id", "iot-id")
     )
+
+
+def test_account_address_without_mdns_and_late_announcement():
+    async def run():
+        hub = SaturnHub(YandexQuasar(None), device())
+        hub.local.account_endpoint = AsyncMock(return_value=("192.0.2.1", 1961))
+        hub.local.version = AsyncMock(return_value="1.0")
+        discovery = HubDiscovery()
+        hub.start(discovery, asyncio.create_task)
+        await hub.task
+        assert hub.values["local"] is True
+        hub.local.version.assert_awaited_once_with("192.0.2.1", 1961)
+        discovery.found(address(1962))
+        await hub.task
+        hub.local.version.assert_awaited_with("192.0.2.1", 1962)
+        hub.stop()
+
+    asyncio.run(run())
