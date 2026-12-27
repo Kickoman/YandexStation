@@ -38,6 +38,7 @@ from .core.yandex_station import YandexStationBase
 from .hass import hass_utils
 from .hass.hub import HubPreferences, setup_hubs
 from .hass.hub_library import async_setup_hub_library
+from .hass.hub_panel import async_attach_panel
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -225,6 +226,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
         quasar.platforms = platforms = SPEAKER_PLATFORMS
 
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
+    if quasar.hubs:
+        await async_attach_panel(hass, entry, quasar.hubs.values())
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     return True

@@ -5,6 +5,7 @@
     "@AlexxIT"
   ],
   "config_flow": true,
+  "after_dependencies": ["frontend"],
   "dependencies": [
     "http",
     "zeroconf"

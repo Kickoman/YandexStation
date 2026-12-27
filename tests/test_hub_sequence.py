@@ -146,6 +146,8 @@ def test_reload_is_atomic_and_silent(monkeypatch, tmp_path):
         hass.config_entries.async_entries.return_value = [entry]
         hass.async_add_executor_job = AsyncMock(side_effect=lambda func, arg: func(arg))
         module = "custom_components.yandex_station.hass.hub_library"
+        store = Mock(async_load=AsyncMock(return_value=None))
+        monkeypatch.setattr(module + ".Store", Mock(return_value=store))
         register = Mock()
         monkeypatch.setattr(module + ".async_register_admin_service", register)
         await async_setup_hub_library(hass)
