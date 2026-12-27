@@ -56,6 +56,7 @@ def test_service_selector_matches_known_sounds():
     assert field["required"]
     choices = field["selector"]["select"]["options"]
     actual = {item["value"]: item["label"] for item in choices}
+    assert len(choices) == len(actual)
     assert actual.keys() == HUB_SOUNDS.keys() | LOCAL_SOUNDS.keys()
     assert HUB_SOUNDS.items() <= actual.items()
 

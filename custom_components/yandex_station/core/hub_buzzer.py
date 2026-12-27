@@ -1,24 +1,85 @@
-"""Finite Saturn buzzer signals for an authenticated Glagol session."""
+"""Finite, monophonic Saturn signals for authenticated Glagol connections."""
 
 import base64
+from collections.abc import Iterable
 import struct
+from typing import NamedTuple
 
 from .protobuf import append_varint
 
-# Monophonic notes with durations and preceding gaps in 5 ms ticks.
-# Each delta is below 128 ticks and fits in a single MIDI VLQ byte.
+# Integration limits for one transmission, not claimed firmware limits.
+TICK_MS = 5
+MAX_DURATION_MS = 5000
+MAX_MESSAGE_BYTES = 256  # ExternalCommandMessage before base64 encoding
+MIN_PITCH, MAX_PITCH = 57, 105  # A3 to A7
+
+
+class Note(NamedTuple):
+    """A MIDI pitch with a duration and an optional preceding silence."""
+
+    pitch: int
+    duration_ms: int
+    gap_ms: int = 0
+
+
 LOCAL_SOUNDS = {
-    "local-beep": ((0, 76, 40),),
-    "local-double": ((0, 76, 24), (30, 81, 24)),
-    "local-alert": ((0, 84, 48), (4, 76, 48)) * 3,
+    # Notifications and feedback
+    "local-double": (Note(76, 120), Note(81, 120, 150)),
+    "local-beep": (Note(76, 200),),
+    "local-triple": (Note(81, 120), Note(81, 120, 100), Note(81, 120, 100)),
+    "local-low": (Note(62, 260),),
+    "local-success": (Note(72, 120), Note(79, 250, 45)),
+    "local-error": (Note(68, 220), Note(62, 400, 75)),
+    "local-attention": (Note(86, 150), Note(86, 150, 100), Note(86, 350, 280)),
+    # Doors and access
+    "local-door-open": (Note(65, 160), Note(74, 160, 90)),
+    "local-door-close": (Note(74, 160), Note(65, 160, 90)),
+    "local-doorbell": (Note(79, 360), Note(74, 850, 130)),
+    "local-arm": (Note(88, 140),),
+    "local-disarm": (Note(88, 140), Note(88, 140, 180)),
+    "local-countdown": (
+        Note(76, 150), Note(76, 150, 850), Note(76, 150, 850), Note(88, 400, 850),
+    ),
+    # Warnings and finite alarm segments. Repetition must be controlled by HA.
+    "local-warning": (Note(81, 200),) + (Note(81, 200, 300),) * 4,
+    "local-rapid": (Note(91, 115),) + (Note(91, 115, 65),) * 5,
+    "local-alert": (Note(84, 240), Note(76, 240, 20)) * 3,
+    "local-rising": tuple(Note(key, 125) for key in range(69, 94, 3)),
+    "local-pulse": (Note(86, 400), Note(86, 400, 180), Note(86, 400, 180)),
+    "local-steady": (Note(81, 2000),),
 }
 
 
-def _midi(notes):
-    # Format 0, 100 ticks per quarter, 120 BPM. Always send explicit note-offs.
-    track = bytearray.fromhex("00 ff 51 03 07 a1 20")
-    for gap, pitch, duration in notes:
-        track.extend((gap, 0x90, pitch, 64, duration, 0x80, pitch, 0))
+def _delta(ms: int) -> bytes:
+    """MIDI VLQ uses most significant group first, unlike protobuf varints."""
+    ticks = ms // TICK_MS
+    if ticks < 128:
+        return bytes([ticks])
+    # At most 1000 ticks under the duration bound.
+    return bytes([0x80 | (ticks >> 7), ticks & 0x7F])
+
+
+def encode_midi(notes: Iterable[Note]) -> bytes:
+    """Validate a complete signal and encode one format-0 MIDI track."""
+    track = bytearray.fromhex("00 ff 51 03 07 a1 20")  # 120 BPM
+    total_ms = 0
+    for note in notes:
+        if not isinstance(note, Note) or any(type(v) is not int for v in note):
+            raise ValueError("Expected integer pitch, duration and gap")
+        pitch, duration, gap = note
+        if not MIN_PITCH <= pitch <= MAX_PITCH:
+            raise ValueError("MIDI pitch outside the supported range")
+        if duration <= 0 or gap < 0 or duration % TICK_MS or gap % TICK_MS:
+            raise ValueError("Invalid duration or gap, expected 5 ms increments")
+        total_ms += gap + duration
+        if total_ms > MAX_DURATION_MS:
+            raise ValueError("Signal exceeds the time limit")
+        track.extend(_delta(gap))
+        track.extend((0x90, pitch, 64))
+        track.extend(_delta(duration))
+        track.extend((0x80, pitch, 0))
+    if not total_ms:
+        raise ValueError("Empty signal")
     track.extend(b"\x00\xff\x2f\x00")
     header = struct.pack(">4sIHHH4sI", b"MThd", 6, 0, 1, 100, b"MTrk", len(track))
     return header + track
@@ -32,15 +93,21 @@ def _field(number, data):
     return bytes(prefix) + data
 
 
-def buzzer_command(sound):
+def sequence_command(notes: Iterable[Note]) -> dict:
     # v3rt3p/quasar-protos @43e8c44, endpoint/capabilities/buzzer/capability.proto
     # TPlayDirective.Sound.Midi and Name, then ExternalCommandMessage in
     # yandex_io/protos/model_objects.proto with is_route_locally and payload_raw.
     name = b"buzzer_play_directive"
-    midi = _midi(LOCAL_SOUNDS[sound])
+    midi = encode_midi(notes)
     directive = _field(1, _field(1, midi)) + _field(1000, name)
     message = _field(1, name) + b"\x50\x01" + _field(12, directive)
+    if len(message) > MAX_MESSAGE_BYTES:
+        raise ValueError("Buzzer command exceeds the message size limit")
     return {
         "command": "externalCommandBypass",
         "data": base64.b64encode(message).decode("ascii"),
     }
+
+
+def buzzer_command(sound: str) -> dict:
+    return sequence_command(LOCAL_SOUNDS[sound])

@@ -56,7 +56,7 @@ send_command:
 
 play_hub_sound:
   name: Воспроизвести звук на хабе
-  description: Локальные сигналы отправляются по Glagol без повтора через облако. Остальные звуки требуют доступа к Яндексу. Сирена может быть громкой. Остановка и регулировка громкости недоступны.
+  description: Локальные сигналы звучат один раз по Glagol без повтора через облако. Остальные звуки требуют доступа к Яндексу. Сирена может быть громкой. Остановка и регулировка громкости недоступны.
   target:
     entity:
       integration: yandex_station
@@ -73,7 +73,23 @@ play_hub_sound:
           options:
             - {value: local-double, label: Локально — двойной сигнал}
             - {value: local-beep, label: Локально — короткий сигнал}
-            - {value: local-alert, label: "Локально — тревога (1,54 с)"}
+            - {value: local-triple, label: Локально — тройной сигнал}
+            - {value: local-low, label: Локально — низкий тон}
+            - {value: local-success, label: Локально — успех}
+            - {value: local-error, label: Локально — ошибка}
+            - {value: local-attention, label: Локально — внимание}
+            - {value: local-door-open, label: Локально — дверь открыта}
+            - {value: local-door-close, label: Локально — дверь закрыта}
+            - {value: local-doorbell, label: Локально — дверной звонок}
+            - {value: local-arm, label: Локально — постановка на охрану}
+            - {value: local-disarm, label: Локально — снятие с охраны}
+            - {value: local-countdown, label: Локально — обратный отсчёт}
+            - {value: local-warning, label: Локально — прерывистое предупреждение}
+            - {value: local-rapid, label: Локально — частые импульсы}
+            - {value: local-alert, label: "Локально — двухтональная тревога (1,5 с)"}
+            - {value: local-rising, label: Локально — нарастающая высота}
+            - {value: local-pulse, label: Локально — пульсирующая тревога}
+            - {value: local-steady, label: Локально — непрерывный тон (2 с)}
             - {value: notification-1, label: Уведомление 1}
             - {value: notification-2, label: Уведомление 2}
             - {value: notification-3, label: Уведомление 3}
