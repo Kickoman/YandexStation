@@ -11,7 +11,7 @@ import uuid
 
 import aiohttp
 
-from .hub_buzzer import LOCAL_SOUNDS, buzzer_command
+from .hub_buzzer import LOCAL_SOUNDS, buzzer_command, siren_command
 from .yandex_glagol import YandexGlagol
 from .yandex_quasar import Dispatcher
 
@@ -118,6 +118,11 @@ class HubGlagol:
             raise HubSoundError("Нет авторизованного подключения Glagol.")
         await self._request(host, port, buzzer_command(sound))
 
+    async def siren(self, host, port, tone):
+        if not self.token or self.fingerprint is None:
+            raise HubSoundError("Нет авторизованного подключения Glagol.")
+        await self._request(host, port, siren_command(tone))
+
     async def _request(self, host, port, payload):
         request_id = str(uuid.uuid4())
         # Pin the certificate from the account before sending the token to an
@@ -172,6 +177,10 @@ class SaturnHub(Dispatcher):
             for cap in device.get("capabilities") or ()
         )
         self.sending = False
+        self.sound_lock = asyncio.Lock()
+        self.siren_active = False
+        self.siren_tone = "alert"
+        self.siren_duration = 10
         self.transport = "auto"
         self.preset = "beep"
         self.last_sound = {}
@@ -235,8 +244,14 @@ class SaturnHub(Dispatcher):
 
     async def signal(self, sound=None, transport=None):
         """Handle both the button and action. Report acknowledgement, not playback."""
-        if self.sending:
+        if self.siren_active:
+            raise HubSoundError("Сначала остановите сирену.")
+        if self.sound_lock.locked() or self.sending:
             raise HubSoundError("Хаб уже обрабатывает запрос звука.")
+        async with self.sound_lock:
+            await self._signal(sound, transport)
+
+    async def _signal(self, sound, transport):
         status = "not_sent"
         route = None
         selected = self.button_sound if sound is None else sound
@@ -264,7 +279,7 @@ class SaturnHub(Dispatcher):
         """One LAN request only. An acknowledgement cannot confirm audible output."""
         if sound not in LOCAL_SOUNDS or not self.local_ready:
             raise HubSoundError("Локальная связь с хабом недоступна.")
-        if self.sending:
+        if self.siren_active or self.sending:
             raise HubSoundError("Хаб уже обрабатывает запрос звука.")
         self.sending = True
         endpoint = self.endpoint
@@ -287,7 +302,7 @@ class SaturnHub(Dispatcher):
             raise HubSoundError("Этот звук или хаб не поддерживается.")
         if self.values.get("cloud") is False:
             raise HubSoundError("По данным Яндекса хаб недоступен.")
-        if self.sending:
+        if self.siren_active or self.sending:
             raise HubSoundError("Хаб уже обрабатывает запрос звука.")
         action = {
             "type": BUZZER,

@@ -5,12 +5,14 @@ from datetime import timedelta
 
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo, Entity
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from ..core.const import DOMAIN
 from ..core.hub import PRESETS, TRANSPORTS, SaturnHub
+from ..core.hub_buzzer import MAX_SIREN_SECONDS, SIREN_TONES
 from ..core.quasar_info import QUASAR_INFO, is_hub
 
 
@@ -54,17 +56,29 @@ class HubPreferences:
                 hub.transport = options["transport"]
             if options.get("preset") in PRESETS:
                 hub.preset = options["preset"]
+            if options.get("siren_tone") in SIREN_TONES:
+                hub.siren_tone = options["siren_tone"]
+            duration = options.get("siren_duration")
+            if type(duration) is int and 1 <= duration <= MAX_SIREN_SECONDS:
+                hub.siren_duration = duration
 
     async def update(self, hub, key, option):
         # Commit before announcing a changed policy to callers.
-        async with self.lock:
-            options = {"transport": hub.transport, "preset": hub.preset}
+        async with hub.sound_lock, self.lock:
+            if key == "transport" and option == "cloud" and hub.siren_active:
+                raise HomeAssistantError("Перед переходом на облако остановите сирену.")
+            options = {
+                "transport": hub.transport, "preset": hub.preset,
+                "siren_tone": hub.siren_tone, "siren_duration": hub.siren_duration,
+            }
             options[key] = option
             updated = {**self.saved, hub.did: options}
             await self.store.async_save(updated)
             self.saved = updated
             hub.transport = options["transport"]
             hub.preset = options["preset"]
+            hub.siren_tone = options["siren_tone"]
+            hub.siren_duration = options["siren_duration"]
             hub.dispatch_update("state", hub.values)
 
 

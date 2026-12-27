@@ -64,6 +64,7 @@ PLATFORMS = [
     "remote",
     "select",
     "sensor",
+    "siren",
     "switch",
     "vacuum",
     "water_heater",

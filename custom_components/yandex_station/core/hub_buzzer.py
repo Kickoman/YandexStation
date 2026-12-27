@@ -50,6 +50,18 @@ LOCAL_SOUNDS = {
 }
 
 
+# One fragment per second. Trailing silence is the gap before the next send.
+# "beep" allows a short, intermittent pattern for checking the siren.
+SIREN_TONES = {
+    "alert": (Note(84, 240), Note(76, 240, 20)) * 2,
+    "pulse": (Note(86, 330), Note(86, 330, 170)),
+    "rising": tuple(Note(key, 120) for key in range(69, 93, 3)),
+    "steady": (Note(81, 1000),),
+    "beep": LOCAL_SOUNDS["local-beep"],
+}
+MAX_SIREN_SECONDS = 300
+
+
 def _delta(ms: int) -> bytes:
     """MIDI VLQ uses most significant group first, unlike protobuf varints."""
     ticks = ms // TICK_MS
@@ -59,7 +71,7 @@ def _delta(ms: int) -> bytes:
     return bytes([0x80 | (ticks >> 7), ticks & 0x7F])
 
 
-def encode_midi(notes: Iterable[Note]) -> bytes:
+def encode_midi(notes: Iterable[Note], *, silent=False) -> bytes:
     """Validate a complete signal and encode one format-0 MIDI track."""
     track = bytearray.fromhex("00 ff 51 03 07 a1 20")  # 120 BPM
     total_ms = 0
@@ -75,7 +87,7 @@ def encode_midi(notes: Iterable[Note]) -> bytes:
         if total_ms > MAX_DURATION_MS:
             raise ValueError("Signal exceeds the time limit")
         track.extend(_delta(gap))
-        track.extend((0x90, pitch, 64))
+        track.extend((0x90, pitch, 0 if silent else 64))
         track.extend(_delta(duration))
         track.extend((0x80, pitch, 0))
     if not total_ms:
@@ -93,12 +105,12 @@ def _field(number, data):
     return bytes(prefix) + data
 
 
-def sequence_command(notes: Iterable[Note]) -> dict:
+def sequence_command(notes: Iterable[Note], *, silent=False) -> dict:
     # v3rt3p/quasar-protos @43e8c44, endpoint/capabilities/buzzer/capability.proto
     # TPlayDirective.Sound.Midi and Name, then ExternalCommandMessage in
     # yandex_io/protos/model_objects.proto with is_route_locally and payload_raw.
     name = b"buzzer_play_directive"
-    midi = encode_midi(notes)
+    midi = encode_midi(notes, silent=silent)
     directive = _field(1, _field(1, midi)) + _field(1000, name)
     message = _field(1, name) + b"\x50\x01" + _field(12, directive)
     if len(message) > MAX_MESSAGE_BYTES:
@@ -111,3 +123,10 @@ def sequence_command(notes: Iterable[Note]) -> dict:
 
 def buzzer_command(sound: str) -> dict:
     return sequence_command(LOCAL_SOUNDS[sound])
+
+
+def siren_command(tone: str | None) -> dict:
+    """Replace current playback with a segment or the tested silent note."""
+    if tone is None:
+        return sequence_command((Note(69, 50),), silent=True)
+    return sequence_command(SIREN_TONES[tone])

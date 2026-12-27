@@ -9,6 +9,7 @@ from homeassistant.util import slugify
 from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, extract_instance
 from .core.hub import TRANSPORTS
+from .core.hub_buzzer import SIREN_TONES
 from .core.yandex_quasar import YandexQuasar
 from .hass import hass_utils
 from .hass.hub import HubEntity
@@ -73,6 +74,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
         for key in ("transport", "preset")
     ]
 
+    entities.extend(
+        HubSetting(hub, quasar.hub_preferences, "siren_tone")
+        for hub in quasar.hubs.values() if hub.has_buzzer and hub.local_enabled
+    )
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         if instances := config.get("capabilities"):
             for instance in device["capabilities"]:
@@ -182,18 +187,25 @@ class HubSetting(HubEntity, SelectEntity):
         super().__init__(hub, key)
         self.preferences = preferences
         self.key = key
-        self._attr_icon = "mdi:routes" if key == "transport" else "mdi:bell-outline"
+        self._attr_icon = {
+            "transport": "mdi:routes", "preset": "mdi:bell-outline",
+            "siren_tone": "mdi:bullhorn-outline",
+        }[key]
 
     @property
     def options(self):
         if self.key == "transport":
             return list(TRANSPORTS)
+        if self.key == "siren_tone":
+            return list(SIREN_TONES)
         return list(self.hub.preset_options)
 
     @property
     def current_option(self):
         if self.key == "transport":
             return self.hub.transport
+        if self.key == "siren_tone":
+            return self.hub.siren_tone
         return self.hub.button_sound
 
     async def async_select_option(self, option):

@@ -43,6 +43,12 @@
     }
   },
   "entity": {
+    "siren": {
+      "saturn_siren": {"name": "Сирена"}
+    },
+    "number": {
+      "saturn_siren_duration": {"name": "Длительность сирены"}
+    },
     "button": {
       "saturn_notification": {"name": "Подать сигнал"}
     },
@@ -72,6 +78,16 @@
       "saturn_cca_rssi": {"name": "Zigbee CCA RSSI"}
     },
     "select": {
+      "saturn_siren_tone": {
+        "name": "Тон сирены",
+        "state": {
+          "alert": "Двухтональная тревога",
+          "pulse": "Пульсирующий сигнал",
+          "rising": "Нарастающая высота",
+          "steady": "Ровный тон",
+          "beep": "Короткий писк раз в секунду"
+        }
+      },
       "saturn_transport": {
         "name": "Способ управления",
         "state": {
