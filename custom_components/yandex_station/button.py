@@ -1,14 +1,32 @@
-from homeassistant.components.button import ButtonEntity
+import voluptuous as vol
+from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_platform
 
+from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, YandexEntity, extract_instance
+from .core.hub import HUB_SOUNDS, HubSoundError
 from .core.yandex_quasar import YandexQuasar
 from .hass import hass_utils
+from .hass.hub import HubEntity
 
 INCLUDE_CAPABILITIES = ("devices.capabilities.custom.button",)
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    entities = []
+    entities = [
+        HubSoundButton(hub)
+        for hub in hass.data[DOMAIN][entry.unique_id].hubs.values()
+        if hub.has_buzzer
+    ]
+    if entities:
+        platform = entity_platform.async_get_current_platform()
+        platform.async_register_entity_service(
+            "play_hub_sound",
+            {vol.Required("sound"): vol.In(HUB_SOUNDS)},
+            "async_play_hub_sound",
+            entity_device_classes=[ButtonDeviceClass.IDENTIFY],
+        )
 
     for quasar, device, config in hass_utils.incluce_devices(hass, entry):
         # get on_off capability from intercom
@@ -60,3 +78,23 @@ class YandexCameraButton(ButtonEntity, YandexEntity):
 
     async def async_press(self) -> None:
         await self.device_action(self.instance, self.value, relative=True)
+
+
+class HubSoundButton(HubEntity, ButtonEntity):
+    """A fixed notification for locating the hub, plus an explicit sound action."""
+
+    _attr_device_class = ButtonDeviceClass.IDENTIFY
+    _attr_icon = "mdi:bell-ring-outline"
+    _attr_entity_category = None
+
+    def __init__(self, hub):
+        super().__init__(hub, "notification")
+
+    async def async_press(self):
+        await self.async_play_hub_sound("notification-1")
+
+    async def async_play_hub_sound(self, sound):
+        try:
+            await self.hub.play_sound(sound)
+        except HubSoundError as exc:
+            raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc

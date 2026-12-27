@@ -43,6 +43,9 @@
     }
   },
   "entity": {
+    "button": {
+      "saturn_notification": {"name": "Подать короткий сигнал"}
+    },
     "binary_sensor": {
       "saturn_cloud": {"name": "Связь с Яндексом"},
       "saturn_local": {"name": "Локальное подключение Glagol"}

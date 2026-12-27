@@ -53,3 +53,31 @@ send_command:
           max: 1
           step: 0.01
           mode: box
+
+play_hub_sound:
+  name: Воспроизвести звук на хабе
+  description: Однократно подаёт сигнал через облако Яндекса. Сирена может быть громкой. Остановка и регулировка громкости недоступны.
+  target:
+    entity:
+      integration: yandex_station
+      domain: button
+      device_class: identify
+  fields:
+    sound:
+      name: Звук
+      required: true
+      example: notification-1
+      selector:
+        select:
+          mode: dropdown
+          options:
+            - {value: notification-1, label: Уведомление 1}
+            - {value: notification-2, label: Уведомление 2}
+            - {value: notification-3, label: Уведомление 3}
+            - {value: notification-5, label: Уведомление 5}
+            - {value: ring-2, label: Звонок 2}
+            - {value: ring-5, label: Звонок 5}
+            - {value: alarm-1, label: Сирена 1}
+            - {value: alarm-2, label: Сирена 2}
+            - {value: alarm-3, label: Сирена 3}
+            - {value: alarm-5, label: Сирена 5}

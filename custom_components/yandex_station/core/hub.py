@@ -1,4 +1,4 @@
-"""Read-only Saturn diagnostics. Cloud status and local reachability are independent."""
+"""Saturn cloud sound actions and independent cloud and LAN diagnostics."""
 
 import asyncio
 import hashlib
@@ -15,10 +15,29 @@ from .yandex_glagol import YandexGlagol
 from .yandex_quasar import Dispatcher
 
 _LOGGER = logging.getLogger(__name__)
+BUZZER = "devices.capabilities.buzzer"
+PLAY_SOUND = "buzzer_sound_play"
+# Only advertise sound IDs observed in Saturn scenario actions.
+HUB_SOUNDS = {
+    "notification-1": "Уведомление 1",
+    "notification-2": "Уведомление 2",
+    "notification-3": "Уведомление 3",
+    "notification-5": "Уведомление 5",
+    "ring-2": "Звонок 2",
+    "ring-5": "Звонок 5",
+    "alarm-1": "Сирена 1",
+    "alarm-2": "Сирена 2",
+    "alarm-3": "Сирена 3",
+    "alarm-5": "Сирена 5",
+}
 COORDINATOR = "devices.capabilities.zigbee_coordinator"
 METRICS = ("channel", "level", "quality_percentage", "lqi", "cca_rssi")
 # The integration refreshes the cloud snapshot every five minutes.
 STALE_AFTER = 11 * 60
+
+
+class HubSoundError(Exception):
+    """The sound was rejected or its execution could not be confirmed."""
 
 
 class HubDiscovery(Dispatcher):
@@ -125,6 +144,13 @@ class SaturnHub(Dispatcher):
         self.device = device
         self.did = device["quasar_info"]["device_id"]
         self.shared = bool(device.get("sharing_info"))
+        self.session = quasar.session
+        self.has_buzzer = any(
+            cap.get("type") == BUZZER
+            and (cap.get("parameters") or {}).get("instance") == PLAY_SOUND
+            for cap in device.get("capabilities") or ()
+        )
+        self.sending = False
         self.local = HubGlagol(quasar.session, device)
         self.endpoint = None
         self.values = {}
@@ -133,6 +159,57 @@ class SaturnHub(Dispatcher):
         self.task = None
         self.unsub = [quasar.subscribe_update(device["id"], self.cloud_update)]
         self.cloud_update(device)
+
+    async def play_sound(self, sound: str):
+        """Submit a single action. A lost acknowledgement must not trigger a replay."""
+        if not self.has_buzzer or sound not in HUB_SOUNDS:
+            raise HubSoundError("Этот звук или хаб не поддерживается.")
+        if self.values.get("cloud") is False:
+            raise HubSoundError("По данным Яндекса хаб недоступен.")
+        if self.sending:
+            raise HubSoundError("Хаб уже обрабатывает запрос звука.")
+        action = {
+            "type": BUZZER,
+            "state": {
+                "instance": PLAY_SOUND,
+                "value": {"sound": sound, "sound_name": HUB_SOUNDS[sound]},
+            },
+        }
+        device_id = self.device["id"]
+        self.sending = True
+        try:
+            response = await self.session.request(
+                "post",
+                f"https://iot.quasar.yandex.ru/m/user/devices/{device_id}/actions",
+                json={"actions": [action]},
+                retry=0,
+                allow_redirects=False,
+                timeout=8,
+            )
+            data = await response.json()
+            if data.get("status") != "ok":
+                raise HubSoundError("Яндекс отклонил запрос звука.")
+            for device in data.get("devices", []):
+                if device.get("id") != device_id:
+                    continue
+                for cap in device.get("capabilities", []):
+                    if cap.get("type") != BUZZER:
+                        continue
+                    state = cap.get("state") or {}
+                    if state.get("instance") not in (None, PLAY_SOUND):
+                        continue
+                    result = state.get("action_result") or {}
+                    if result.get("status") == "DONE":
+                        return
+                    if result.get("status") == "ERROR":
+                        raise HubSoundError("Яндекс сообщил об ошибке воспроизведения.")
+        except HubSoundError:
+            raise
+        except Exception as exc:
+            _LOGGER.debug("Saturn sound request failed (%s)", type(exc).__name__)
+        finally:
+            self.sending = False
+        raise HubSoundError("Яндекс не подтвердил результат. Запрос не повторялся.")
 
     def start(self, discovery, create_task):
         self.create_task = create_task
