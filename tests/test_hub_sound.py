@@ -139,3 +139,43 @@ def test_cancellation_releases_guard():
         hub.session.request.assert_awaited_once()
 
     asyncio.run(run())
+
+
+def test_matter_route_uses_only_configured_helper_even_if_cloud_offline():
+    hub = make_hub()
+    hub.cloud_update({"state": "offline"})
+    button = HubSoundButton(hub)
+    button.registry_entry = SimpleNamespace(device_id="main")
+    press = AsyncMock()
+    button.hass = SimpleNamespace(
+        data={"yandex_station": {"config": {"hub_matter_sounds": {
+            "main": {"notification-1": "input_button.saturn_chime"},
+            "other": {"alarm-1": "input_button.saturn_alarm"},
+        }}}},
+        states=SimpleNamespace(get=lambda key: SimpleNamespace(state="unknown")),
+        services=SimpleNamespace(async_call=press),
+    )
+    asyncio.run(button.async_play_hub_sound("notification-1", transport="matter"))
+    press.assert_awaited_once_with(
+        "input_button", "press", {"entity_id": "input_button.saturn_chime"},
+        blocking=True, context=button._context,
+    )
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(button.async_play_hub_sound("alarm-1", transport="matter"))
+    button.hass.states.get = lambda key: None
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(button.async_play_hub_sound("notification-1", transport="matter"))
+    assert press.await_count == 1
+    hub.session.request.assert_not_awaited()
+
+
+def test_matter_configuration_rejects_non_button_entities():
+    import voluptuous as vol
+    from custom_components.yandex_station import CONFIG_SCHEMA
+
+    route = {"notification-1": "input_button.saturn_chime"}
+    config = {"yandex_station": {"hub_matter_sounds": {"main": route}}}
+    CONFIG_SCHEMA(config)
+    route["notification-1"] = "switch.unrelated"
+    with pytest.raises(vol.Invalid):
+        CONFIG_SCHEMA(config)

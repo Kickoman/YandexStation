@@ -56,13 +56,22 @@ send_command:
 
 play_hub_sound:
   name: Воспроизвести звук на хабе
-  description: Однократно подаёт сигнал через облако Яндекса. Сирена может быть громкой. Остановка и регулировка громкости недоступны.
+  description: Однократно подаёт сигнал. Для Matterbridge нужен настроенный сценарий. Сирена может быть громкой. Остановка и регулировка громкости недоступны.
   target:
     entity:
       integration: yandex_station
       domain: button
       device_class: identify
   fields:
+    transport:
+      name: Способ отправки
+      description: Для Matterbridge нужен отдельный сценарий на каждый звук. Переход на облако отключён.
+      default: cloud
+      selector:
+        select:
+          options:
+            - {value: cloud, label: Облако Яндекса}
+            - {value: matter, label: Matterbridge}
     sound:
       name: Звук
       required: true
