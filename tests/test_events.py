@@ -250,3 +250,38 @@ def test_home_assistant_bus_respects_include_and_unloads(monkeypatch):
         assert hass.bus.async_fire.call_count == 1
 
     asyncio.run(run())
+
+
+def test_button_history_only_confirms_new_matching_activation():
+    async def run():
+        session = Mock()
+        quasar = YandexQuasar(session)
+        events = []
+        quasar.subscribe_update("event", events.append)
+        update = device("button", "click")
+        tracker = quasar.events
+        tracker.update(update)
+        assert tracker.button_history_candidate(update) is None
+        timestamp = "2026-11-25T17:28:00Z"
+        update["properties"][0]["last_updated"] = timestamp
+        candidate = tracker.button_history_candidate(update, live=True)
+        assert candidate is not None
+        assert tracker.button_history_candidate(update, live=True) is None
+        state = {
+            "type": "devices.properties.event",
+            "instance": "button",
+            "timestamp": "2026-11-25T17:26:00Z",
+            "event": {"value": "double_click"},
+        }
+        session.request = AsyncMock(return_value=SimpleNamespace(
+            json=AsyncMock(return_value={"history": {"states": [state]}})
+        ))
+        await quasar._confirm_button_update(update["id"], candidate)
+        assert not events
+        state["timestamp"] = timestamp
+        await quasar._confirm_button_update(update["id"], candidate)
+        await quasar._confirm_button_update(update["id"], candidate)
+        assert [event["value"] for event in events] == ["double_click"]
+        assert not tracker.update(device("button", "double_click", timestamp), live=True)
+
+    asyncio.run(run())

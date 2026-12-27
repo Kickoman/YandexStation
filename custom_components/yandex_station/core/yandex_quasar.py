@@ -5,7 +5,7 @@ from datetime import datetime
 
 from aiohttp import WSMsgType
 
-from .events import YandexEventTracker
+from .events import YandexEventTracker, parse_event_timestamp
 from .quasar_info import has_quasar
 from .yandex_session import YandexSession
 
@@ -499,6 +499,7 @@ class YandexQuasar(Dispatcher):
                 continue
             for device in house["all"]:
                 self.events.update(device)
+                self.events.button_history_candidate(device)
                 self.dispatch_update(device["id"], device)
 
         ws = await self.session.ws_connect(resp["updates_url"], heartbeat=60)
@@ -515,12 +516,40 @@ class YandexQuasar(Dispatcher):
                         for event in self.events.update(device, live=True):
                             self.dispatch_update("event", event)
                         self.dispatch_update(device["id"], device)
+                        candidate = self.events.button_history_candidate(device, live=True)
+                        if candidate is not None:
+                            await self._confirm_button_update(device["id"], candidate)
                 except Exception as e:
                     _LOGGER.debug(f"Parse quasar update error: {msg.data}", exc_info=e)
 
             elif operation == "update_scenario_list":
                 if '"source":"create_scenario_launch"' in resp["message"]:
                     _ = asyncio.create_task(self.get_voice_trigger(3))
+
+    async def _confirm_button_update(self, device_id: str, updated: datetime):
+        # The live property can retain an old last_activated. Match the update
+        # to a history entry before treating it as an actual press.
+        try:
+            response = await self.session.request(
+                "get",
+                f"https://iot.quasar.yandex.ru/m/user/devices/{device_id}/history",
+                timeout=2,
+                retry=0,
+            )
+            history = (await response.json())["history"]["states"]
+        except Exception as error:
+            _LOGGER.debug("Could not confirm Yandex button update", exc_info=error)
+            return
+
+        for state in history:
+            if (
+                state.get("type") == "devices.properties.event"
+                and state.get("instance") == "button"
+                and parse_event_timestamp(state.get("timestamp")) == updated
+            ):
+                value = (state.get("event") or {}).get("value")
+                if event := self.events.confirm_button(device_id, state["timestamp"], value):
+                    self.dispatch_update("event", event)
 
     async def devices_passive_update(self, *args):
         try:
