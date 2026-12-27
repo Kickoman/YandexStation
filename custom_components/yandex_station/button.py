@@ -7,6 +7,7 @@ from .core.const import DOMAIN
 from .core.entity import YandexCustomEntity, YandexEntity, extract_instance
 from .core.hub import HUB_SOUNDS, PRESETS, TRANSPORTS, HubSoundError
 from .core.hub_buzzer import LOCAL_SOUNDS
+from .core.hub_sequence import MAX_REPEAT, SOUND_ID, parse_sequence
 from .core.yandex_quasar import YandexQuasar
 from .hass import hass_utils
 from .hass.hub import HubEntity
@@ -25,10 +26,24 @@ async def async_setup_entry(hass, entry, async_add_entities):
         platform.async_register_entity_service(
             "play_hub_sound",
             {
-                vol.Optional("sound"): vol.In((*PRESETS, *LOCAL_SOUNDS, *HUB_SOUNDS)),
+                vol.Optional("sound"): vol.Any(
+                    vol.In((*PRESETS, *LOCAL_SOUNDS, *HUB_SOUNDS)), vol.Match(SOUND_ID.pattern + r"\Z")
+                ),
                 vol.Optional("transport"): vol.In(TRANSPORTS),
             },
             "async_play_hub_sound",
+            entity_device_classes=[ButtonDeviceClass.IDENTIFY],
+        )
+        platform.async_register_entity_service(
+            "play_hub_sequence",
+            {
+                vol.Exclusive("sequence", "source"): list,
+                vol.Exclusive("pattern", "source"): str,
+                vol.Exclusive("sound", "source"): str,
+                vol.Optional("repeat"): vol.All(int, vol.Range(min=1, max=MAX_REPEAT)),
+                vol.Optional("validate_only"): bool,
+            },
+            "async_play_hub_sequence",
             entity_device_classes=[ButtonDeviceClass.IDENTIFY],
         )
 
@@ -109,4 +124,22 @@ class HubSoundButton(HubEntity, ButtonEntity):
         try:
             await self.hub.signal(sound, transport)
         except HubSoundError as exc:
+            raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc
+
+    async def async_play_hub_sequence(
+        self, sequence=None, pattern=None, sound=None, repeat=1, validate_only=False
+    ):
+        try:
+            if sum(v is not None for v in (sequence, pattern, sound)) != 1:
+                raise ValueError("Укажите одно поле из sequence, pattern или sound.")
+            if sound is not None:
+                if sound not in self.hub.library:
+                    raise ValueError("Такого сигнала нет в yandex_hub_sounds.yaml.")
+                source = self.hub.library[sound]
+            else:
+                source = parse_sequence(pattern if pattern is not None else sequence)
+            notes = source.expand(repeat)
+            if not validate_only:
+                await self.hub.signal(sound or "sequence", notes=notes)
+        except (ValueError, HubSoundError) as exc:
             raise HomeAssistantError(f"{self.hub.device['name']}. {exc}") from exc

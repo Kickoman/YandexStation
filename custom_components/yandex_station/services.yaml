@@ -75,7 +75,7 @@ play_hub_sound:
             - {value: cloud, label: Только через Яндекс}
     sound:
       name: Звук
-      description: Без выбора прозвучит сигнал кнопки. Прежние идентификаторы local-* по-прежнему принимаются для локальной отправки.
+      description: Без выбора прозвучит сигнал кнопки. Можно ввести ID из yandex_hub_sounds.yaml или прежний ID local-* для локальной отправки.
       example: doorbell
       selector:
         select:
@@ -111,3 +111,51 @@ play_hub_sound:
             - {value: alarm-2, label: "Яндекс · Сирена 2"}
             - {value: alarm-3, label: "Яндекс · Сирена 3"}
             - {value: alarm-5, label: "Яндекс · Сирена 5"}
+
+play_hub_sequence:
+  name: Воспроизвести свой сигнал на хабе
+  description: Укажите только один источник звука. Отправка по Glagol, до 5 секунд с повторами. Длительности в миллисекундах с шагом 5.
+  target:
+    entity:
+      integration: yandex_station
+      domain: button
+      device_class: identify
+  fields:
+    pattern:
+      name: Короткая запись
+      description: Пары «частота в Гц:длительность» и паузы со знаком плюс через пробел. Частоты от 220 до 3520 Гц.
+      example: "660:120 +150 880:120"
+      selector:
+        text:
+    sequence:
+      name: Список шагов
+      description: Для тона укажите hz или midi и длительность ms. Для паузы укажите только pause.
+      example: '[{"hz": 660, "ms": 120}, {"pause": 150}, {"midi": 81, "ms": 120}]'
+      selector:
+        object:
+    sound:
+      name: ID из библиотеки
+      description: Название сигнала из yandex_hub_sounds.yaml.
+      example: parcel
+      selector:
+        text:
+    repeat:
+      name: Число воспроизведений
+      description: Общее число проигрываний в одной команде. Последняя пауза разделяет повторы.
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 20
+          step: 1
+          mode: box
+    validate_only:
+      name: Только проверить
+      description: Проверяет формат, длительность и размер команды без отправки звука.
+      default: false
+      selector:
+        boolean:
+
+reload_hub_sounds:
+  name: Перезагрузить библиотеку сигналов хаба
+  description: Заново прочитать yandex_hub_sounds.yaml без воспроизведения. При ошибке сохранится прежний список. Требуются права администратора.

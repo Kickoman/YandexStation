@@ -37,6 +37,7 @@ from .core.yandex_session import YandexSession
 from .core.yandex_station import YandexStationBase
 from .hass import hass_utils
 from .hass.hub import HubPreferences, setup_hubs
+from .hass.hub_library import async_setup_hub_library
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ async def async_setup(hass: HomeAssistant, hass_config: dict):
     if config.get(CONF_LOCAL_UPDATES, True):
         await _init_local_discovery(hass)
 
+    await async_setup_hub_library(hass)
     await _init_services(hass)
     await _setup_entry_from_config(hass)
 

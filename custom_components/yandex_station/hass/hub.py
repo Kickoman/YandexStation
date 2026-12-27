@@ -11,8 +11,9 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from ..core.const import DOMAIN
-from ..core.hub import PRESETS, TRANSPORTS, SaturnHub
+from ..core.hub import TRANSPORTS, SaturnHub
 from ..core.hub_buzzer import MAX_SIREN_SECONDS, SIREN_TONES
+from ..core.hub_sequence import SOUND_ID
 from ..core.quasar_info import QUASAR_INFO, is_hub
 
 
@@ -33,6 +34,8 @@ def setup_hubs(hass, entry, included):
         if did in quasar.hubs:
             continue
         hub = quasar.hubs[did] = SaturnHub(quasar, device)
+        if hub.local_enabled:
+            hub.library = hass.data[DOMAIN].get("hub_library", {})
         hub.start(discovery, hass.async_create_task)
         entry.async_on_unload(hub.stop)
         entry.async_on_unload(
@@ -54,7 +57,9 @@ class HubPreferences:
             options = self.saved.get(hub.did, {})
             if options.get("transport") in TRANSPORTS:
                 hub.transport = options["transport"]
-            if options.get("preset") in PRESETS:
+            # Keep a missing library ID so a bad YAML edit cannot silently
+            # turn an automation into a different sound after a restart.
+            if isinstance(options.get("preset"), str) and SOUND_ID.fullmatch(options["preset"]):
                 hub.preset = options["preset"]
             if options.get("siren_tone") in SIREN_TONES:
                 hub.siren_tone = options["siren_tone"]

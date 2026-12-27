@@ -11,7 +11,7 @@ import uuid
 
 import aiohttp
 
-from .hub_buzzer import LOCAL_SOUNDS, buzzer_command, siren_command
+from .hub_buzzer import LOCAL_SOUNDS, Note, buzzer_command, sequence_command, siren_command
 from .yandex_glagol import YandexGlagol
 from .yandex_quasar import Dispatcher
 
@@ -116,7 +116,8 @@ class HubGlagol:
         # Sounds may only use credentials cached by the health check.
         if not self.token or self.fingerprint is None:
             raise HubSoundError("Нет авторизованного подключения Glagol.")
-        await self._request(host, port, buzzer_command(sound))
+        payload = buzzer_command(sound) if isinstance(sound, str) else sequence_command(sound)
+        await self._request(host, port, payload)
 
     async def siren(self, host, port, tone):
         if not self.token or self.fingerprint is None:
@@ -183,6 +184,7 @@ class SaturnHub(Dispatcher):
         self.siren_duration = 10
         self.transport = "auto"
         self.preset = "beep"
+        self.library = {}
         self.last_sound = {}
         self.local_enabled = not self.shared
         self.local = HubGlagol(quasar.session, device)
@@ -206,11 +208,13 @@ class SaturnHub(Dispatcher):
     def preset_options(self):
         if self.transport == "cloud" or not self.local_enabled:
             return tuple(CLOUD_EQUIVALENTS)
-        return tuple(PRESETS)
+        return (*PRESETS, *self.library)
 
     @property
     def button_sound(self):
         # Keep the saved LAN preference when switching to cloud and back.
+        if self.preset not in PRESETS and self.preset not in self.preset_options:
+            return None
         return self.preset if self.preset in self.preset_options else "beep"
 
     def resolve_sound(self, sound=None, transport=None):
@@ -219,6 +223,12 @@ class SaturnHub(Dispatcher):
         if mode not in TRANSPORTS:
             raise HubSoundError("Неизвестный способ управления.")
         sound = self.button_sound if sound is None else sound
+        if sound is None:
+            raise HubSoundError("Сохранённый сигнал недоступен. Проверьте библиотеку и режим хаба.")
+        if sound in self.library:
+            if mode == "cloud" or self.transport == "cloud":
+                raise HubSoundError("Пользовательские сигналы доступны только локально.")
+            return "local", sound
         if sound in LOCAL_SOUNDS:
             if mode == "cloud":
                 raise HubSoundError("Этот звук доступен только локально.")
@@ -242,28 +252,35 @@ class SaturnHub(Dispatcher):
             raise HubSoundError("Для этого сигнала нет облачного аналога.")
         return "cloud", CLOUD_EQUIVALENTS[sound]
 
-    async def signal(self, sound=None, transport=None):
+    async def signal(self, sound=None, transport=None, *, notes=None):
         """Handle both the button and action. Report acknowledgement, not playback."""
         if self.siren_active:
             raise HubSoundError("Сначала остановите сирену.")
         if self.sound_lock.locked() or self.sending:
             raise HubSoundError("Хаб уже обрабатывает запрос звука.")
         async with self.sound_lock:
-            await self._signal(sound, transport)
+            await self._signal(sound, transport, notes)
 
-    async def _signal(self, sound, transport):
+    async def _signal(self, sound, transport, notes):
         status = "not_sent"
         route = None
         selected = self.button_sound if sound is None else sound
         try:
-            route, selected = self.resolve_sound(sound, transport)
+            if notes is not None:
+                if self.transport == "cloud" or transport == "cloud":
+                    raise HubSoundError("Пользовательские сигналы доступны только локально.")
+                route = "local"
+            else:
+                route, selected = self.resolve_sound(sound, transport)
+                if selected in self.library:
+                    notes = self.library[selected].notes
             if route == "local" and not self.local_ready:
                 raise HubSoundError("Локальная связь с хабом недоступна.")
             if route == "cloud" and self.values.get("cloud") is False:
                 raise HubSoundError("По данным Яндекса хаб недоступен.")
             status = route + "_unconfirmed"
             if route == "local":
-                await self.play_local(selected)
+                await self.play_local(notes if notes is not None else selected)
             else:
                 await self.play_sound(selected)
             status = route + "_accepted"
@@ -275,9 +292,9 @@ class SaturnHub(Dispatcher):
             }
             self.dispatch_update("state", self.values)
 
-    async def play_local(self, sound: str):
+    async def play_local(self, sound: str | tuple[Note, ...]):
         """One LAN request only. An acknowledgement cannot confirm audible output."""
-        if sound not in LOCAL_SOUNDS or not self.local_ready:
+        if (isinstance(sound, str) and sound not in LOCAL_SOUNDS) or not self.local_ready:
             raise HubSoundError("Локальная связь с хабом недоступна.")
         if self.siren_active or self.sending:
             raise HubSoundError("Хаб уже обрабатывает запрос звука.")

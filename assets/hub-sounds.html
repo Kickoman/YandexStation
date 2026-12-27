@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сигналы хаба · Saturn</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f8;color:#18273d;font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:950px;margin:auto;padding:38px 24px 70px}
+header{display:flex;align-items:center;justify-content:space-between;color:#225981;font-weight:650}h1{font-size:clamp(28px,5vw,39px);line-height:1.15;letter-spacing:-.03em;margin:28px 0 12px}p{color:#50627a;margin:0;max-width:690px}
+h2{font-size:18px;margin:30px 0 10px}.list{background:white;border-radius:16px;border:1px solid #dfe5ec;overflow:hidden}
+.row{display:grid;grid-template-columns:42px minmax(0,1.4fr) minmax(95px,1fr) 74px 190px;gap:12px;padding:14px 18px;align-items:center}
+.row+.row{border-top:1px solid #e8edf2}.row.active{background:#e8f4ff}
+button{color:#135985;background:#eff6fc;border:0;border-radius:10px;font:inherit;cursor:pointer;padding:7px 10px}button:hover{background:#dbeafa}
+.play{border-radius:50%;height:40px;width:40px;background:#1f6092;color:white}.play:hover,.active .play{background:#0d4169}
+.copy{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;font:13px monospace;white-space:nowrap}
+small{font-variant-numeric:tabular-nums;color:#4c607a;text-align:right}svg{display:block;width:100%;height:36px}input{width:100px;accent-color:#1f6092;vertical-align:middle}label{font-size:14px}
+@media(max-width:720px){main{padding:24px 12px 50px}.row{grid-template-columns:40px 1fr 65px;gap:8px;padding:13px 10px}.play{grid-row:span 2}.copy{grid-column:2;justify-self:start;font-size:12px}svg{display:none}header{font-size:13px}label{font-size:12px}input{width:74px}}
+#editor{padding:18px;margin:12px 0 25px}
+.fields,.tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.fields label{font-size:14px;font-weight:600;display:grid;gap:5px}
+.fields label:first-child{flex:1;min-width:180px}
+.fields input{font:15px monospace;width:100%;padding:10px;border:1px solid #afc4d7;border-radius:8px;color:inherit}
+#repeat{width:80px}
+#editor svg{display:block;width:100%;height:62px;background:#f3f7fa;border-radius:8px;margin:14px 0}
+#editor p{font-size:14px;margin-top:8px}
+#editor .play{flex:none}
+#status{font-size:14px;flex:1;min-width:130px}
+#status.bad{color:#aa312b}
+#yaml{margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+</style>
+<main><header><span>SATURN · 19 сигналов</span><label>Громкость <input id="volume" type="range" min="0" max="100" value="18"></label></header>
+<h1>Сигналы хаба</h1>
+<p>Звук воспроизводится в браузере. На хаб команды не отправляются. Высота и ритм соответствуют пресетам, тембр и громкость хаба могут отличаться.</p>
+<h2>Свой сигнал</h2>
+<section id="editor" class="list">
+<div class="fields">
+<label>Частота и длительность<input id="pattern" maxlength="1024" spellcheck="false" value="660:120 +150 880:120 +400"></label>
+<label>Повторы<input type="number" id="repeat" value="1" min="1" max="20" step="1"></label>
+</div>
+<p><code>660:120</code> — тон 660 Гц на 120 мс. <code>+150</code> — пауза 150 мс. Последняя пауза разделяет повторы.</p>
+<svg id="chart" viewBox="0 0 600 62" preserveAspectRatio="none" aria-hidden="true"></svg>
+<div class="tools"><button id="preview" class="play" aria-pressed="false" aria-label="Прослушать свой сигнал или остановить">▶</button>
+<span id="status" role="status"></span><button id="export">Скопировать YAML</button></div>
+<pre id="yaml" hidden></pre>
+<p>В YAML замените <code>button.example_hub</code> на ID кнопки своего хаба. Сначала вызовите действие с проверкой. Для отправки уберите <code>validate_only: true</code>.</p>
+</section>
+<p style="margin-top:12px">Нажмите на код, чтобы скопировать значение <code>sound</code> для действия <code>yandex_station.play_hub_sound</code>.</p>
+<div id="items"></div></main>
+<script>
+const presets=[["local-double", "Двойной сигнал", [[76, 120, 0], [81, 120, 150]]], ["local-beep", "Короткий сигнал", [[76, 200, 0]]], ["local-triple", "Тройной сигнал", [[81, 120, 0], [81, 120, 100], [81, 120, 100]]], ["local-low", "Низкий тон", [[62, 260, 0]]], ["local-success", "Успех", [[72, 120, 0], [79, 250, 45]]], ["local-error", "Ошибка", [[68, 220, 0], [62, 400, 75]]], ["local-attention", "Внимание", [[86, 150, 0], [86, 150, 100], [86, 350, 280]]], ["local-door-open", "Дверь открыта", [[65, 160, 0], [74, 160, 90]]], ["local-door-close", "Дверь закрыта", [[74, 160, 0], [65, 160, 90]]], ["local-doorbell", "Дверной звонок", [[79, 360, 0], [74, 850, 130]]], ["local-arm", "Постановка на охрану", [[88, 140, 0]]], ["local-disarm", "Снятие с охраны", [[88, 140, 0], [88, 140, 180]]], ["local-countdown", "Обратный отсчёт", [[76, 150, 0], [76, 150, 850], [76, 150, 850], [88, 400, 850]]], ["local-warning", "Прерывистое предупреждение", [[81, 200, 0], [81, 200, 300], [81, 200, 300], [81, 200, 300], [81, 200, 300]]], ["local-rapid", "Частые импульсы", [[91, 115, 0], [91, 115, 65], [91, 115, 65], [91, 115, 65], [91, 115, 65], [91, 115, 65]]], ["local-alert", "Двухтональная тревога", [[84, 240, 0], [76, 240, 20], [84, 240, 0], [76, 240, 20], [84, 240, 0], [76, 240, 20]]], ["local-rising", "Нарастающая высота", [[69, 125, 0], [72, 125, 0], [75, 125, 0], [78, 125, 0], [81, 125, 0], [84, 125, 0], [87, 125, 0], [90, 125, 0], [93, 125, 0]]], ["local-pulse", "Пульсирующая тревога", [[86, 400, 0], [86, 400, 180], [86, 400, 180]]], ["local-steady", "Непрерывный тон", [[81, 2000, 0]]]];
+const items=document.querySelector('#items'),volume=document.querySelector('#volume');
+let ctx,master,current=null;
+function stop(){
+ if(!current)return;
+ current.sources.forEach(node=>{node.onended=null;node.stop()});
+ current.row.classList.remove('active');current.play.textContent='▶';current.play.setAttribute('aria-pressed','false');current=null;
+}
+function listen(row,play,notes){
+ const same=current?.row===row;stop();if(same)return;
+ if(!ctx){ctx=new AudioContext();master=ctx.createGain();master.connect(ctx.destination)}
+ ctx.resume();master.gain.value=Number(volume.value)*.001;
+ let time=ctx.currentTime+.04;const sources=[];
+ for(const [key,duration,gap] of notes){
+  time+=gap/1000;const end=time+duration/1000,osc=ctx.createOscillator(),gain=ctx.createGain();
+  osc.type='triangle';osc.frequency.value=440*2**((key-69)/12);
+  gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(1,time+Math.min(.004,duration/3000));
+  gain.gain.setValueAtTime(1,end-Math.min(.005,duration/3000));gain.gain.linearRampToValueAtTime(0,end);
+  osc.connect(gain);gain.connect(master);osc.start(time);osc.stop(end);time=end;sources.push(osc);
+ }
+ current={row,play,sources};play.setAttribute('aria-pressed','true');play.textContent='■';row.classList.add('active');
+ sources.at(-1).onended=()=>{if(current?.row===row)stop()};
+}
+volume.oninput=()=>{if(master)master.gain.setTargetAtTime(Number(volume.value)*.001,ctx.currentTime,.01)};
+window.addEventListener('pagehide',stop);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')stop()});
+let list;
+for(const [id,title,notes] of presets){
+ const heading={'local-double':'Уведомления и события','local-door-open':'Дверь и охрана','local-warning':'Предупреждения и тревога'}[id];
+ if(heading){const h=document.createElement('h2');h.textContent=heading;list=document.createElement('div');list.className='list';items.append(h,list)}
+ const row=document.createElement('div');row.className='row';
+ const duration=notes.reduce((s,[k,d,g])=>s+d+g,0);
+ let x=0,shape='';
+ for(const [key,len,gap] of notes){
+  x+=gap;shape+='<rect x="'+(x*180/duration)+'" y="'+(30-(key-57)*.57)+'" width="'+(len*180/duration)+'" height="5" rx="2.5" fill="#4188b6"/>';x+=len;
+ }
+ row.innerHTML='<button class="play" aria-pressed="false">▶</button><span></span><svg aria-hidden="true" viewBox="0 0 180 36">'+shape+'</svg><small>'+duration.toLocaleString('ru-RU')+' мс</small><button class="copy"></button>';
+ row.querySelector('span').textContent=title;
+ const play=row.querySelector('.play'),copy=row.querySelector('.copy');
+ play.setAttribute('aria-label','Прослушать или остановить · '+title);play.onclick=()=>listen(row,play,notes);
+ copy.title='Скопировать '+id;copy.textContent=id+'  ⧉';
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(id);copy.textContent='Скопировано';setTimeout(()=>copy.textContent=id+'  ⧉',1200)}
+ catch{copy.textContent=id;const r=document.createRange();r.selectNodeContents(copy);getSelection().removeAllRanges();getSelection().addRange(r)}};
+ list.append(row);
+}
+const el=id=>document.getElementById(id);
+const editor=el('editor'),pattern=el('pattern'),repeat=el('repeat'),preview=el('preview');
+const report=el('status'),chart=el('chart'),copyYaml=el('export'),yaml=el('yaml');
+function compile(value,count){
+ if(!Number.isInteger(count)||count<1||count>20)throw Error('Укажите от 1 до 20 воспроизведений.');
+ const parts=value.trim().split(/\s+/);
+ if(parts.length>64)throw Error('Допустимо до 64 шагов.');
+ let notes=[],gap=0,duration=0,midi=33;
+ for(let i=0;i<count;i++)for(const [index,token] of parts.entries()){
+  const m=token.match(/^(?:(\d{1,4}(?:\.\d{1,3})?):(\d{1,4})|\+(\d{1,4}))$/);
+  if(!m)throw Error('Шаг '+(index+1)+'. Используйте запись 660:120 или +150.');
+  const ms=Number(m[2]||m[3]);
+  if(ms<5||ms>5000||ms%5)throw Error('Длительность от 5 до 5000 мс с шагом 5.');
+  if(m[3]){gap+=ms;continue}
+  const hz=Number(m[1]);
+  if(hz<220||hz>3520)throw Error('Выберите частоту от 220 до 3520 Гц.');
+  duration+=gap+ms;
+  if(duration>5000)throw Error('Сократите сигнал до 5 секунд с повторами.');
+  notes.push([Math.round(69+12*Math.log2(hz/440)),ms,gap]);
+  midi+=8+Number(ms>=640)+Number(gap>=640);
+  gap=0;
+ }
+ if(!notes.length)throw Error('Добавьте хотя бы один тон.');
+ const field=n=>n+(n<128?2:3);
+ if(25+field(field(field(midi))+24)>256)throw Error('Команда больше 256 байт. Уменьшите число тонов или повторов.');
+ return {notes,duration};
+}
+function refresh(){
+ if(current?.row===editor)stop();
+ chart.replaceChildren();yaml.hidden=true;report.className='';
+ preview.disabled=copyYaml.disabled=true;preview.onclick=null;
+ try{
+  const {notes,duration}=compile(pattern.value,repeat.valueAsNumber);
+  let x=0;
+  for(const [key,ms,gap] of notes){
+   x+=gap;
+   const rect=document.createElementNS('http://www.w3.org/2000/svg','rect');
+   const attrs={x:x*600/duration,y:51-(key-57)*.9,width:Math.max(1,ms*600/duration),height:6,rx:3,fill:'#2379aa'};
+   for(const [k,v] of Object.entries(attrs))rect.setAttribute(k,v);
+   chart.append(rect);x+=ms;
+  }
+  report.textContent=duration+' мс · тонов '+notes.length;
+  yaml.textContent='action: yandex_station.play_hub_sequence\ntarget:\n  entity_id: button.example_hub\ndata:\n  pattern: "'+pattern.value.trim().split(/\s+/).join(' ')+'"\n  repeat: '+repeat.value+'\n  validate_only: true';
+  preview.onclick=()=>listen(editor,preview,notes);
+  preview.disabled=copyYaml.disabled=false;
+ }catch(error){report.className='bad';report.textContent=error.message}
+}
+copyYaml.onclick=async()=>{
+ yaml.hidden=false;
+ try{await navigator.clipboard.writeText(yaml.textContent);copyYaml.textContent='Скопировано';setTimeout(()=>copyYaml.textContent='Скопировать YAML',1200)}
+ catch{const r=document.createRange();r.selectNodeContents(yaml);getSelection().removeAllRanges();getSelection().addRange(r)}
+};
+pattern.oninput=repeat.oninput=refresh;
+refresh();
+</script></html>
